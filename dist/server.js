@@ -7,7 +7,7 @@ const http_1 = __importDefault(require("http"));
 const socket_io_1 = require("socket.io");
 const app_1 = __importDefault(require("./app"));
 const socketHandler_1 = require("./socket/socketHandler");
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5090;
 const server = http_1.default.createServer(app_1.default);
 const io = new socket_io_1.Server(server, {
     cors: {

@@ -42,10 +42,10 @@ COPY --from=builder /usr/src/app/tsconfig.json ./
 # Copiar la carpeta de archivos estáticos para pruebas
 COPY public ./public
 
-EXPOSE 5000
+EXPOSE 5090
 
 ENV NODE_ENV=production
-ENV PORT=5000
+ENV PORT=5090
 ENV DATABASE_URL="file:/usr/src/app/data/poker.db"
 
 # Crear directorio de datos para la persistencia del volumen SQLite

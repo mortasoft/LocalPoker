@@ -29,7 +29,7 @@ npx prisma db push
     npm start
     ```
 
-El servidor escuchará por defecto en `http://localhost:5000`.
+El servidor escuchará por defecto en `http://localhost:5090`.
 
 ---
 
@@ -103,7 +103,7 @@ Para las acciones de juego de cartas y actualizaciones instantáneas, tu cliente
 Debes pasar el token JWT obtenido durante el Login en la autenticación del socket.
 *   **Ejemplo en JavaScript (Cliente):**
     ```javascript
-    const socket = io("http://localhost:5000", {
+    const socket = io("http://localhost:5090", {
       auth: {
         token: "JWT_TOKEN_AQUÍ"
       }

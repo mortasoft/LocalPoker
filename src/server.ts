@@ -3,7 +3,7 @@ import { Server } from 'socket.io';
 import app from './app';
 import { setupSocketIO } from './socket/socketHandler';
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5090;
 
 const server = http.createServer(app);
 
