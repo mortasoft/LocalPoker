@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="crest-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c9" />
+      <stop offset="0.45" stop-color="#e9c76a" />
+      <stop offset="1" stop-color="#9c711f" />
+    </linearGradient>
+    <radialGradient id="crest-fill" cx="0.5" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#1f1b27" />
+      <stop offset="1" stop-color="#09080c" />
+    </radialGradient>
+  </defs>
+  <path
+    d="M32 2 L58 12 V32 C58 47 46 57 32 62 C18 57 6 47 6 32 V12 Z"
+    fill="url(#crest-fill)"
+    stroke="url(#crest-gold)"
+    stroke-width="3"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 7 L53 15 V32 C53 44 44 52 32 57 C20 52 11 44 11 32 V15 Z"
+    fill="none"
+    stroke="url(#crest-gold)"
+    stroke-opacity="0.35"
+    stroke-width="1"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M19 24 L24 30 L32 19 L40 30 L45 24 L43 36 H21 Z"
+    fill="url(#crest-gold)"
+  />
+  <rect x="21" y="38" width="22" height="3" rx="1.5" fill="url(#crest-gold)" />
+  <path
+    d="M32 42.5 C29.5 45.2 26.2 47.4 26.2 49.9 C26.2 51.7 27.6 52.9 29.2 52.9 C30.4 52.9 31.2 52.3 31.6 51.6 L30.7 55.2 H33.3 L32.4 51.6 C32.8 52.3 33.6 52.9 34.8 52.9 C36.4 52.9 37.8 51.7 37.8 49.9 C37.8 47.4 34.5 45.2 32 42.5 Z"
+    fill="url(#crest-gold)"
+  />
+</svg>

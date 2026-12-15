@@ -1,0 +1,23 @@
+{
+  "name": "MortaPoker VIP",
+  "short_name": "MortaPoker",
+  "description": "Club Privado · Texas Hold'em multijugador en tiempo real",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07060a",
+  "theme_color": "#07060a",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
