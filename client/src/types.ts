@@ -1,0 +1,132 @@
+export type GameStage =
+  | 'WAITING'
+  | 'PRE_FLOP'
+  | 'FLOP'
+  | 'TURN'
+  | 'RIVER'
+  | 'SHOWDOWN';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  chips: number;
+  isGuest?: boolean;
+  avatarColor?: string;
+  avatarIcon?: string;
+}
+
+export interface LobbySummary {
+  id: string;
+  playerCount: number;
+  maxPlayers: number;
+  smallBlind: number;
+  bigBlind: number;
+  stage: GameStage;
+}
+
+export interface PlayerState {
+  id: string;
+  username: string;
+  avatarColor?: string;
+  avatarIcon?: string;
+  chips: number;
+  currentBet: number;
+  totalRoundBet: number;
+  isFolded: boolean;
+  isAllIn: boolean;
+  isReady: boolean;
+  isActive: boolean;
+  lastAction: string | null;
+  cards: string[];
+}
+
+export interface ShowdownWinner {
+  playerId: string;
+  username: string;
+  handName: string;
+  cards: string[];
+  amountWon: number;
+}
+
+export interface ShowdownResults {
+  winners: ShowdownWinner[];
+  allPlayerHands: {
+    playerId: string;
+    username: string;
+    handName: string;
+    cards: string[];
+    isFolded: boolean;
+  }[];
+}
+
+export interface TableLastEvent {
+  seq: number;
+  type: 'deal' | 'stage' | 'action' | 'showdown' | 'reset';
+  actorId?: string;
+  action?: string;
+  amount?: number;
+  stage?: GameStage;
+}
+
+export interface TableState {
+  id: string;
+  smallBlind: number;
+  bigBlind: number;
+  stage: GameStage;
+  communityCards: string[];
+  pot: number;
+  currentHighestBet: number;
+  minRaise: number;
+  dealerIndex: number;
+  sbIndex: number;
+  bbIndex: number;
+  currentTurn: number;
+  turnDeadline: number | null;
+  turnDurationMs: number;
+  lastEvent: TableLastEvent | null;
+  showdownResults: ShowdownResults | null;
+  players: PlayerState[];
+}
+
+export interface ChatMessage {
+  id?: string;
+  senderId?: string;
+  sender: string;
+  avatarColor?: string;
+  avatarIcon?: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface TableReaction {
+  id: string;
+  playerId: string;
+  username: string;
+  avatarColor: string;
+  emoji: string;
+  timestamp: number;
+}
+
+export const AVATAR_COLORS = [
+  '#10b981', // Esmeralda
+  '#0ea5e9', // Azul
+  '#8b5cf6', // Violeta
+  '#f59e0b', // Ámbar
+  '#ef4444', // Carmesí
+  '#ec4899', // Magenta
+  '#14b8a6', // Turquesa
+  '#6366f1', // Índigo
+] as const;
+
+export const AVATAR_ICONS = ['', '♠️', '♥️', '♦️', '♣️', '👑', '🦊', '🐯', '🦅', '💎'] as const;
+
+export const TABLE_REACTIONS = ['🔥', '👏', '😂', '😱', '💎', '🃏', '💰', '😎'] as const;
+
+export const QUICK_CHAT_MESSAGES = [
+  '¡Buena mano!',
+  '¡All-In!',
+  'Buen bluff 👀',
+  '¡Suerte a todos!',
+  '¿Listos?',
+  'Nice call 👏',
+] as const;

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { register, login, getMe } from '../controllers/authController';
+import { register, login, guestLogin, getMe } from '../controllers/authController';
 import { authMiddleware } from '../middlewares/authMiddleware';
 import { createRateLimiter } from '../middlewares/rateLimitMiddleware';
 
@@ -13,6 +13,7 @@ const authRateLimiter = createRateLimiter({
 
 router.post('/register', authRateLimiter, register);
 router.post('/login', authRateLimiter, login);
+router.post('/guest', authRateLimiter, guestLogin);
 router.get('/me', authMiddleware as any, getMe);
 
 export default router;

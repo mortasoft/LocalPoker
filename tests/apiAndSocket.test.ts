@@ -494,4 +494,94 @@ describe('REST API & Socket.io Integration', () => {
     assert.equal(lobbyManager.getLobby('PK-DISC1'), undefined);
     staySocket.disconnect();
   });
+
+  it('soporta invitados, avatar en join_lobby, player_rebuy, table_reaction y temporizador de turno', async () => {
+    const g1Res = await fetch(`${baseUrl}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'InvitadoVIP',
+        avatarColor: '#eab308',
+        avatarIcon: '👑',
+      }),
+    });
+    assert.equal(g1Res.status, 200);
+    const g1 = (await g1Res.json()) as any;
+    assert.equal(g1.user.isGuest, true);
+    assert.equal(g1.user.chips, 10000);
+
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${g1.token}` },
+    });
+    assert.equal(meRes.status, 200);
+    const meData = (await meRes.json()) as any;
+    assert.equal(meData.username, 'InvitadoVIP');
+    assert.equal(meData.isGuest, true);
+
+    const g2Res = await fetch(`${baseUrl}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'InvitadoDos' }),
+    });
+    const g2 = (await g2Res.json()) as any;
+
+    const timerIo = new MockServer();
+    setupSocketIO(timerIo as any, { showdownResetMs: 120, turnDurationMs: 70 });
+
+    const lobby = lobbyManager.createLobby('PK-FEAT1', 10, 20);
+    const s1 = await timerIo.connectClient('feat-1', g1.token);
+    const s2 = await timerIo.connectClient('feat-2', g2.token);
+
+    await s1.trigger('join_lobby', {
+      lobbyId: 'PK-FEAT1',
+      avatarColor: '#eab308',
+      avatarIcon: '👑',
+    });
+    await s2.trigger('join_lobby', 'PK-FEAT1');
+
+    const p1 = lobby.getPlayer(g1.user.id)!;
+    assert.equal(p1.avatarColor, '#eab308');
+    assert.equal(p1.avatarIcon, '👑');
+
+    // Reacciones: válida se emite, inválida se ignora
+    await s1.trigger('table_reaction', '🔥');
+    assert.ok(
+      s2.emitted.some((e) => e.event === 'table_reaction' && e.payload.emoji === '🔥')
+    );
+    await s1.trigger('table_reaction', 'INVALID_EMOJI');
+    assert.equal(
+      s2.emitted.filter((e) => e.event === 'table_reaction').length,
+      1
+    );
+
+    // Rebuy rechazado si tiene fichas > 0
+    await s1.trigger('player_rebuy');
+    assert.ok(
+      s1.emitted.some((e) => e.event === 'error_message' && /sin fichas/.test(e.payload))
+    );
+
+    // Rebuy permitido cuando chips === 0 en WAITING
+    p1.chips = 0;
+    await s1.trigger('player_rebuy');
+    assert.equal(p1.chips, 10000);
+
+    // Iniciar partida y esperar vencimiento del temporizador de turno (80ms) -> auto-fold -> SHOWDOWN
+    await s1.trigger('player_ready');
+    await s2.trigger('player_ready');
+    assert.equal(lobby.stage, 'PRE_FLOP');
+    assert.ok(lobby.turnDeadline);
+
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(lobby.stage, 'SHOWDOWN');
+
+    // Esperar reset automático (120ms) y limpiar
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(lobby.stage, 'WAITING');
+
+    await s1.trigger('leave_lobby');
+    await s2.trigger('leave_lobby');
+    assert.equal(lobbyManager.getLobby('PK-FEAT1'), undefined);
+    s1.disconnect();
+    s2.disconnect();
+  });
 });

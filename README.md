@@ -1,15 +1,15 @@
-# 🃏 LocalPoker - API & Servidor de Poker (Texas Hold'em)
+# 🃏 LocalPoker - API, WebSockets & Frontend React + Phaser 3 (Texas Hold'em)
 
-Este es el backend completo para una aplicación de Poker multijugador en tiempo real. Utiliza **Node.js**, **TypeScript**, **Express** y **Socket.io** para la comunicación bidireccional, junto con **SQLite** (a través de **Prisma**) para almacenar usuarios y la persistencia de sus fichas.
+Aplicación completa de Poker multijugador en tiempo real. Utiliza **Node.js**, **TypeScript**, **Express**, **Socket.io** y **SQLite** (a través de **Prisma**) en el backend, junto con un frontend responsivo en **React + Vite + Tailwind + Phaser 3** (`client/`) compatible con teléfonos (portrait), tablets y escritorio (landscape).
 
 ---
 
 ## 🚀 Requisitos y Configuración Rápida
 
 ### 1. Instalación de dependencias
-Asegúrate de instalar los paquetes necesarios:
 ```bash
 npm install
+npm --prefix client install
 ```
 
 ### 2. Variables de Entorno y Base de Datos
@@ -20,23 +20,22 @@ El proyecto utiliza Prisma con SQLite de forma local. Para inicializar la base d
 npx prisma db push
 ```
 
-### 3. Ejecutar Pruebas
-```bash
-npm test
-```
-
-### 3. Ejecutar el Servidor
-*   **Modo de Desarrollo** (recarga automática con nodemon):
+### 3. Ejecutar el Servidor y Frontend
+*   **Modo de Desarrollo** (backend en `5090` + Vite dev server en `5173`):
     ```bash
-    npm run dev
+    npm run dev:server
+    npm run dev:client
     ```
-*   **Modo de Producción** (compilar y arrancar):
+*   **Modo de Producción** (compila backend + `client/dist` y arranca en `http://localhost:5090`):
     ```bash
     npm run build
     npm start
     ```
 
-El servidor escuchará por defecto en `http://localhost:5090`.
+### 4. Ejecutar Pruebas
+```bash
+npm test
+```
 
 ---
 

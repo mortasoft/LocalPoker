@@ -12,5 +12,6 @@ const authRateLimiter = (0, rateLimitMiddleware_1.createRateLimiter)({
 });
 router.post('/register', authRateLimiter, authController_1.register);
 router.post('/login', authRateLimiter, authController_1.login);
+router.post('/guest', authRateLimiter, authController_1.guestLogin);
 router.get('/me', authMiddleware_1.authMiddleware, authController_1.getMe);
 exports.default = router;

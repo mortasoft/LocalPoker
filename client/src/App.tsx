@@ -1,0 +1,342 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Socket } from 'socket.io-client';
+import {
+  createLobby,
+  getMe,
+  getSavedAvatar,
+  getStoredToken,
+  guestLogin,
+  listLobbies,
+  login,
+  register,
+  saveAvatarPrefs,
+  saveStoredToken,
+} from './api';
+import { connectPokerSocket, disconnectPokerSocket } from './socket';
+import { AuthUser, ChatMessage, LobbySummary, TableState } from './types';
+import { HomeScreen } from './components/HomeScreen';
+import { LobbyBrowserScreen } from './components/LobbyBrowserScreen';
+import { GameRoomScreen } from './components/GameRoomScreen';
+import { soundFX } from './utils/sound';
+import { loungeMusic } from './utils/music';
+
+function readInviteRoomFromUrl(): string {
+  const params = new URLSearchParams(window.location.search);
+  return (params.get('room') || '').trim().toUpperCase();
+}
+
+export const App: React.FC = () => {
+  const savedAvatar = getSavedAvatar();
+
+  const [token, setToken] = useState<string | null>(() => getStoredToken());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [avatarColor, setAvatarColor] = useState(savedAvatar.color);
+  const [avatarIcon, setAvatarIcon] = useState(savedAvatar.icon);
+  const [inviteRoom, setInviteRoom] = useState<string>(() => readInviteRoomFromUrl());
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [lobbies, setLobbies] = useState<LobbySummary[]>([]);
+  const [activeLobbyId, setActiveLobbyId] = useState<string | null>(null);
+  const [socket, setSocket] = useState<Socket | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [tableState, setTableState] = useState<TableState | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+
+  // Audio state
+  const [musicEnabled, setMusicEnabled] = useState(() => loungeMusic.isEnabled());
+  const [musicVolume, setMusicVolume] = useState(() => loungeMusic.getVolume());
+  const [sfxMuted, setSfxMuted] = useState(() => soundFX.isMuted());
+
+  useEffect(() => {
+    loungeMusic.setTrack(activeLobbyId ? 'game' : 'menu');
+  }, [activeLobbyId]);
+
+  const refreshLobbies = useCallback(async (authToken: string) => {
+    try {
+      const list = await listLobbies(authToken);
+      setLobbies(list);
+    } catch (err: any) {
+      setError(err.message || 'No se pudieron cargar las salas.');
+    }
+  }, []);
+
+  // Restore session on mount
+  useEffect(() => {
+    if (!token || user) return;
+    let cancelled = false;
+    setLoading(true);
+    getMe(token)
+      .then((me) => {
+        if (cancelled) return;
+        setUser(me);
+        if (me.avatarColor) setAvatarColor(me.avatarColor);
+        if (me.avatarIcon !== undefined) setAvatarIcon(me.avatarIcon);
+        void refreshLobbies(token);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        saveStoredToken(null);
+        setToken(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user, refreshLobbies]);
+
+  const joinRoomBySocket = useCallback(
+    (authToken: string, lobbyId: string) => {
+      setError(null);
+      setMessages([]);
+      setTableState(null);
+      setActiveLobbyId(lobbyId);
+
+      const sock = connectPokerSocket(authToken);
+      setSocket(sock);
+
+      sock.on('connect', () => {
+        setConnected(true);
+        sock.emit('join_lobby', {
+          lobbyId,
+          avatarColor,
+          avatarIcon,
+        });
+      });
+
+      sock.on('disconnect', () => {
+        setConnected(false);
+      });
+
+      sock.on('connect_error', (err) => {
+        setConnected(false);
+        setError(err.message || 'Error de conexión con la mesa.');
+      });
+
+      sock.on('error_message', (msg: string) => {
+        soundFX.playError();
+        setError(msg);
+      });
+
+      sock.on('table_update', (state: TableState) => {
+        setTableState(state);
+      });
+
+      sock.on('chat_message', (msg: ChatMessage) => {
+        setMessages((prev) => [...prev.slice(-79), msg]);
+      });
+    },
+    [avatarColor, avatarIcon]
+  );
+
+  // Auto-join invited room once authenticated
+  useEffect(() => {
+    if (token && user && inviteRoom && !activeLobbyId) {
+      const target = inviteRoom;
+      setInviteRoom('');
+      window.history.replaceState({}, '', window.location.pathname);
+      joinRoomBySocket(token, target);
+    }
+  }, [token, user, inviteRoom, activeLobbyId, joinRoomBySocket]);
+
+  // Cleanup socket on unmount
+  useEffect(() => {
+    return () => {
+      disconnectPokerSocket();
+    };
+  }, []);
+
+  const handleAuthSuccess = (authToken: string, authUser: AuthUser) => {
+    saveStoredToken(authToken);
+    saveAvatarPrefs(avatarColor, avatarIcon, authUser.username);
+    setToken(authToken);
+    setUser(authUser);
+    setError(null);
+    void refreshLobbies(authToken);
+  };
+
+  const handleGuestEnter = async (username: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await guestLogin(username, avatarColor, avatarIcon);
+      handleAuthSuccess(res.token, res.user);
+    } catch (err: any) {
+      soundFX.playError();
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAccountLogin = async (username: string, password: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await login(username, password);
+      handleAuthSuccess(res.token, res.user);
+    } catch (err: any) {
+      soundFX.playError();
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAccountRegister = async (username: string, password: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await register(username, password);
+      handleAuthSuccess(res.token, res.user);
+    } catch (err: any) {
+      soundFX.playError();
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateLobby = async (sb: number, bb: number) => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await createLobby(token, sb, bb);
+      joinRoomBySocket(token, res.lobby.id);
+    } catch (err: any) {
+      soundFX.playError();
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLeaveRoom = () => {
+    if (socket) {
+      socket.emit('leave_lobby');
+      disconnectPokerSocket();
+    }
+    setSocket(null);
+    setConnected(false);
+    setActiveLobbyId(null);
+    setTableState(null);
+    setMessages([]);
+    if (token) {
+      void getMe(token)
+        .then((me) => setUser(me))
+        .catch(() => {});
+      void refreshLobbies(token);
+    }
+  };
+
+  const handleLogout = () => {
+    handleLeaveRoom();
+    saveStoredToken(null);
+    setToken(null);
+    setUser(null);
+  };
+
+  const toggleMusic = () => {
+    const next = !musicEnabled;
+    loungeMusic.setEnabled(next);
+    setMusicEnabled(next);
+  };
+
+  const changeMusicVolume = (v: number) => {
+    loungeMusic.setVolume(v);
+    setMusicVolume(v);
+  };
+
+  const toggleSfx = () => {
+    const next = !sfxMuted;
+    soundFX.setMuted(next);
+    setSfxMuted(next);
+  };
+
+  if (!token || !user) {
+    return (
+      <HomeScreen
+        inviteRoomCode={inviteRoom}
+        loading={loading}
+        error={error}
+        avatarColor={avatarColor}
+        avatarIcon={avatarIcon}
+        initialNickname={savedAvatar.nickname}
+        onChangeAvatar={(color, icon) => {
+          setAvatarColor(color);
+          setAvatarIcon(icon);
+          saveAvatarPrefs(color, icon);
+        }}
+        onDismissInvite={() => {
+          setInviteRoom('');
+          window.history.replaceState({}, '', window.location.pathname);
+        }}
+        onGuestEnter={handleGuestEnter}
+        onAccountLogin={handleAccountLogin}
+        onAccountRegister={handleAccountRegister}
+        musicEnabled={musicEnabled}
+        musicVolume={musicVolume}
+        sfxMuted={sfxMuted}
+        onToggleMusic={toggleMusic}
+        onChangeMusicVolume={changeMusicVolume}
+        onToggleSfx={toggleSfx}
+      />
+    );
+  }
+
+  if (activeLobbyId) {
+    return (
+      <>
+        <GameRoomScreen
+          lobbyId={activeLobbyId}
+          myUserId={user.id}
+          socket={socket}
+          connected={connected}
+          tableState={tableState}
+          messages={messages}
+          onLeave={handleLeaveRoom}
+          musicEnabled={musicEnabled}
+          musicVolume={musicVolume}
+          sfxMuted={sfxMuted}
+          onToggleMusic={toggleMusic}
+          onChangeMusicVolume={changeMusicVolume}
+          onToggleSfx={toggleSfx}
+        />
+        {error && (
+          <div
+            role="alert"
+            onClick={() => setError(null)}
+            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-2xl bg-rose-950/95 border border-rose-500/60 px-4 py-2.5 text-xs font-bold text-rose-100 shadow-2xl cursor-pointer animate-pop-in"
+          >
+            {error}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <LobbyBrowserScreen
+      user={user}
+      avatarColor={avatarColor}
+      avatarIcon={avatarIcon}
+      lobbies={lobbies}
+      loading={loading}
+      error={error}
+      onRefresh={() => token && void refreshLobbies(token)}
+      onCreateLobby={handleCreateLobby}
+      onJoinLobby={(id) => token && joinRoomBySocket(token, id)}
+      onLogout={handleLogout}
+      musicEnabled={musicEnabled}
+      musicVolume={musicVolume}
+      sfxMuted={sfxMuted}
+      onToggleMusic={toggleMusic}
+      onChangeMusicVolume={changeMusicVolume}
+      onToggleSfx={toggleSfx}
+    />
+  );
+};

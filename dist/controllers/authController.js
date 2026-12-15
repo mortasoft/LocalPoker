@@ -5,12 +5,16 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.register = register;
 exports.login = login;
+exports.guestLogin = guestLogin;
 exports.getMe = getMe;
+const crypto_1 = require("crypto");
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../db");
 const config_1 = require("../config");
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]+$/;
+const GUEST_NAME_REGEX = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]+$/;
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 async function register(req, res) {
     const { username, password } = req.body ?? {};
     if (typeof username !== 'string' || typeof password !== 'string') {
@@ -49,7 +53,7 @@ async function register(req, res) {
             },
         });
         // Sign JWT
-        const token = jsonwebtoken_1.default.sign({ id: newUser.id, username: newUser.username }, config_1.config.jwtSecret, { expiresIn: '7d' });
+        const token = jsonwebtoken_1.default.sign({ id: newUser.id, username: newUser.username, isGuest: false }, config_1.config.jwtSecret, { expiresIn: '7d' });
         res.status(201).json({
             message: 'Usuario registrado con éxito.',
             token,
@@ -57,6 +61,7 @@ async function register(req, res) {
                 id: newUser.id,
                 username: newUser.username,
                 chips: newUser.chips,
+                isGuest: false,
             },
         });
     }
@@ -89,7 +94,7 @@ async function login(req, res) {
             res.status(401).json({ error: 'Credenciales inválidas.' });
             return;
         }
-        const token = jsonwebtoken_1.default.sign({ id: user.id, username: user.username }, config_1.config.jwtSecret, { expiresIn: '7d' });
+        const token = jsonwebtoken_1.default.sign({ id: user.id, username: user.username, isGuest: false }, config_1.config.jwtSecret, { expiresIn: '7d' });
         res.json({
             message: 'Inicio de sesión exitoso.',
             token,
@@ -97,6 +102,7 @@ async function login(req, res) {
                 id: user.id,
                 username: user.username,
                 chips: user.chips,
+                isGuest: false,
             },
         });
     }
@@ -105,9 +111,58 @@ async function login(req, res) {
         res.status(500).json({ error: 'Error interno del servidor.' });
     }
 }
+async function guestLogin(req, res) {
+    const { username, avatarColor, avatarIcon } = req.body ?? {};
+    if (typeof username !== 'string') {
+        res.status(400).json({ error: 'El apodo es requerido.' });
+        return;
+    }
+    const normalized = username.trim();
+    if (normalized.length < 2 || normalized.length > 20 || !GUEST_NAME_REGEX.test(normalized)) {
+        res.status(400).json({
+            error: 'El apodo debe tener entre 2 y 20 caracteres válidos.',
+        });
+        return;
+    }
+    const safeColor = typeof avatarColor === 'string' && HEX_COLOR_REGEX.test(avatarColor.trim())
+        ? avatarColor.trim()
+        : '#10b981';
+    const safeIcon = typeof avatarIcon === 'string' ? Array.from(avatarIcon.trim()).slice(0, 2).join('') : '';
+    const id = `guest_${(0, crypto_1.randomUUID)()}`;
+    const token = jsonwebtoken_1.default.sign({
+        id,
+        username: normalized,
+        isGuest: true,
+        avatarColor: safeColor,
+        avatarIcon: safeIcon,
+    }, config_1.config.jwtSecret, { expiresIn: '7d' });
+    res.status(200).json({
+        message: 'Sesión rápida iniciada.',
+        token,
+        user: {
+            id,
+            username: normalized,
+            chips: 10000,
+            isGuest: true,
+            avatarColor: safeColor,
+            avatarIcon: safeIcon,
+        },
+    });
+}
 async function getMe(req, res) {
     if (!req.user) {
         res.status(401).json({ error: 'No autorizado.' });
+        return;
+    }
+    if (req.user.isGuest || req.user.id.startsWith('guest_')) {
+        res.json({
+            id: req.user.id,
+            username: req.user.username,
+            chips: 10000,
+            isGuest: true,
+            avatarColor: req.user.avatarColor || '#10b981',
+            avatarIcon: req.user.avatarIcon || '',
+        });
         return;
     }
     try {
@@ -122,6 +177,7 @@ async function getMe(req, res) {
             id: user.id,
             username: user.username,
             chips: user.chips,
+            isGuest: false,
         });
     }
     catch (err) {

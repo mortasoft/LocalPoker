@@ -1,4 +1,4 @@
-# Stage 1: Build the application
+# Stage 1: Build the application (backend + React/Phaser client)
 FROM node:22-slim AS builder
 WORKDIR /usr/src/app
 
@@ -12,13 +12,17 @@ RUN apt-get update && apt-get install -y \
 COPY package*.json ./
 RUN npm ci
 
+COPY client/package*.json ./client/
+RUN npm --prefix client ci
+
 # Copiar configuración y código fuente
 COPY tsconfig.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
 COPY src ./src
+COPY client ./client
 
-# Generar el cliente Prisma, compilar TypeScript y limpiar devDependencies
+# Generar cliente Prisma, compilar backend + client/dist y limpiar devDependencies
 RUN npx prisma generate
 RUN npm run build
 RUN npm prune --omit=dev
@@ -36,11 +40,9 @@ RUN apt-get update && apt-get install -y \
 COPY --from=builder /usr/src/app/package*.json ./
 COPY --from=builder /usr/src/app/node_modules ./node_modules
 COPY --from=builder /usr/src/app/dist ./dist
+COPY --from=builder /usr/src/app/client/dist ./client/dist
 COPY --from=builder /usr/src/app/prisma ./prisma
 COPY --from=builder /usr/src/app/prisma.config.ts ./
-
-# Copiar la carpeta de archivos estáticos
-COPY public ./public
 
 EXPOSE 5090
 

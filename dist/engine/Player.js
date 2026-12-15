@@ -5,6 +5,8 @@ class Player {
     id;
     username;
     chips;
+    avatarColor;
+    avatarIcon;
     cards = [];
     currentBet = 0;
     totalRoundBet = 0;
@@ -15,11 +17,13 @@ class Player {
     lastAction = null;
     actionTime = null; // timestamp of last action
     constructor(id, // socket ID or user ID
-    username, chips // initial stack size
-    ) {
+    username, chips, // initial stack size
+    avatarColor = '#10b981', avatarIcon = '') {
         this.id = id;
         this.username = username;
         this.chips = chips;
+        this.avatarColor = avatarColor;
+        this.avatarIcon = avatarIcon;
     }
     resetForNewRound() {
         this.cards = [];

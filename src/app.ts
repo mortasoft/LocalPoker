@@ -1,4 +1,6 @@
 import { config } from './config';
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/authRoutes';
@@ -11,7 +13,6 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static('public'));
 
 // REST Routes
 app.use('/api/auth', authRoutes);
@@ -21,5 +22,23 @@ app.use('/api/lobbies', lobbyRoutes);
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
+
+// Serve built React + Phaser client in production when client/dist exists
+const clientDistDir = path.resolve(__dirname, '../client/dist');
+if (fs.existsSync(clientDistDir)) {
+  app.use(express.static(clientDistDir));
+  app.use((req, res, next) => {
+    if (
+      req.method === 'GET' &&
+      !req.path.startsWith('/api') &&
+      !req.path.startsWith('/socket.io') &&
+      req.path !== '/health'
+    ) {
+      res.sendFile(path.join(clientDistDir, 'index.html'));
+      return;
+    }
+    next();
+  });
+}
 
 export default app;

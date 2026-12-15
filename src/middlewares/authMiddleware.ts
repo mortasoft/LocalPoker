@@ -6,6 +6,9 @@ export interface AuthenticatedRequest extends Request {
   user?: {
     id: string;
     username: string;
+    isGuest?: boolean;
+    avatarColor?: string;
+    avatarIcon?: string;
   };
 }
 
@@ -19,7 +22,13 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, config.jwtSecret) as { id: string; username: string };
+    const decoded = jwt.verify(token, config.jwtSecret) as {
+      id: string;
+      username: string;
+      isGuest?: boolean;
+      avatarColor?: string;
+      avatarIcon?: string;
+    };
     req.user = decoded;
     next();
   } catch (err) {

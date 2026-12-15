@@ -36,6 +36,17 @@ export class Table {
   public bigBlindAmount: number;
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
+  public turnDeadline: number | null = null;
+  public turnDurationMs: number = 30_000;
+  public eventSeq: number = 0;
+  public lastEvent: {
+    seq: number;
+    type: 'deal' | 'stage' | 'action' | 'showdown' | 'reset';
+    actorId?: string;
+    action?: string;
+    amount?: number;
+    stage?: GameStage;
+  } | null = null;
   private cannotRaiseSet: Set<string> = new Set();
 
   // Showdown result details to send to client
@@ -185,6 +196,11 @@ export class Table {
     // Pre-flop action starts left of Big Blind
     this.currentTurn = (this.bbIndex + 1) % this.players.length;
     this.findNextActiveTurn();
+    this.lastEvent = {
+      seq: ++this.eventSeq,
+      type: 'deal',
+      stage: this.stage,
+    };
 
     // If blinds forced all-in such that no further betting is possible, run out immediately
     const nonAllInInHand = this.players.filter((p) => !p.isFolded && !p.isAllIn);
@@ -295,6 +311,7 @@ export class Table {
     }
 
     player.actionTime = Date.now();
+    let actionAmount: number | undefined;
 
     switch (action) {
       case 'fold':
@@ -316,6 +333,7 @@ export class Table {
         const toCall = Math.max(0, this.currentHighestBet - player.currentBet);
         const actualCall = Math.min(player.chips, toCall);
         player.bet(actualCall);
+        actionAmount = actualCall;
         player.lastAction = player.isAllIn ? 'ALL-IN' : 'CALL';
         if (player.isAllIn) {
           this.hasActedMap.delete(player.id);
@@ -354,6 +372,7 @@ export class Table {
         const isFullRaise = raiseIncrement >= this.lastRaiseAmount;
 
         player.bet(toAdd);
+        actionAmount = amount;
         this.currentHighestBet = amount;
 
         if (isFullRaise) {
@@ -390,6 +409,15 @@ export class Table {
       default:
         throw new Error('Acción no soportada');
     }
+
+    this.lastEvent = {
+      seq: ++this.eventSeq,
+      type: 'action',
+      actorId: playerId,
+      action: player.lastAction || action.toUpperCase(),
+      amount: actionAmount,
+      stage: this.stage,
+    };
 
     if (this.isBettingRoundComplete()) {
       this.advanceStage();
@@ -480,14 +508,17 @@ export class Table {
       this.dealCommunityCard();
       this.dealCommunityCard();
       this.initBettingRound();
+      this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'FLOP' };
     } else if (this.stage === 'FLOP') {
       this.stage = 'TURN';
       this.dealCommunityCard();
       this.initBettingRound();
+      this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'TURN' };
     } else if (this.stage === 'TURN') {
       this.stage = 'RIVER';
       this.dealCommunityCard();
       this.initBettingRound();
+      this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'RIVER' };
     } else if (this.stage === 'RIVER') {
       this.stage = 'SHOWDOWN';
       this.evaluateShowdown();
@@ -524,6 +555,7 @@ export class Table {
     };
 
     this.stage = 'SHOWDOWN';
+    this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
   }
 
   private evaluateShowdown(): void {
@@ -591,6 +623,7 @@ export class Table {
 
     this.wasWonByFold = false;
     this.currentTurn = -1;
+    this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
     this.showdownResults = {
       winners: winnersList,
       allPlayerHands: this.players.map((p) => {
@@ -681,11 +714,14 @@ export class Table {
     this.showdownResults = null;
     this.wasWonByFold = false;
     this.currentTurn = -1;
+    this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
     this.currentHighestBet = 0;
     this.minRaise = 0;
     this.lastRaiseAmount = 0;
     this.hasActedMap.clear();
     this.cannotRaiseSet.clear();
+    this.turnDeadline = null;
+    this.lastEvent = { seq: ++this.eventSeq, type: 'reset', stage: 'WAITING' };
 
     const removed = this.players.filter((p) => !p.isActive);
     for (const p of removed) {

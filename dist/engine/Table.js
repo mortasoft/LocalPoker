@@ -20,6 +20,10 @@ class Table {
     bigBlindAmount;
     hasActedMap = new Map();
     wasWonByFold = false;
+    turnDeadline = null;
+    turnDurationMs = 30_000;
+    eventSeq = 0;
+    lastEvent = null;
     cannotRaiseSet = new Set();
     // Showdown result details to send to client
     showdownResults = null;
@@ -136,6 +140,11 @@ class Table {
         // Pre-flop action starts left of Big Blind
         this.currentTurn = (this.bbIndex + 1) % this.players.length;
         this.findNextActiveTurn();
+        this.lastEvent = {
+            seq: ++this.eventSeq,
+            type: 'deal',
+            stage: this.stage,
+        };
         // If blinds forced all-in such that no further betting is possible, run out immediately
         const nonAllInInHand = this.players.filter((p) => !p.isFolded && !p.isAllIn);
         const allMatched = nonAllInInHand.every((p) => p.currentBet >= this.currentHighestBet);
@@ -228,6 +237,7 @@ class Table {
             throw new Error('No es tu turno');
         }
         player.actionTime = Date.now();
+        let actionAmount;
         switch (action) {
             case 'fold':
                 player.isFolded = true;
@@ -246,6 +256,7 @@ class Table {
                 const toCall = Math.max(0, this.currentHighestBet - player.currentBet);
                 const actualCall = Math.min(player.chips, toCall);
                 player.bet(actualCall);
+                actionAmount = actualCall;
                 player.lastAction = player.isAllIn ? 'ALL-IN' : 'CALL';
                 if (player.isAllIn) {
                     this.hasActedMap.delete(player.id);
@@ -276,6 +287,7 @@ class Table {
                 const raiseIncrement = amount - this.currentHighestBet;
                 const isFullRaise = raiseIncrement >= this.lastRaiseAmount;
                 player.bet(toAdd);
+                actionAmount = amount;
                 this.currentHighestBet = amount;
                 if (isFullRaise) {
                     this.lastRaiseAmount = raiseIncrement;
@@ -311,6 +323,14 @@ class Table {
             default:
                 throw new Error('Acción no soportada');
         }
+        this.lastEvent = {
+            seq: ++this.eventSeq,
+            type: 'action',
+            actorId: playerId,
+            action: player.lastAction || action.toUpperCase(),
+            amount: actionAmount,
+            stage: this.stage,
+        };
         if (this.isBettingRoundComplete()) {
             this.advanceStage();
         }
@@ -387,16 +407,19 @@ class Table {
             this.dealCommunityCard();
             this.dealCommunityCard();
             this.initBettingRound();
+            this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'FLOP' };
         }
         else if (this.stage === 'FLOP') {
             this.stage = 'TURN';
             this.dealCommunityCard();
             this.initBettingRound();
+            this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'TURN' };
         }
         else if (this.stage === 'TURN') {
             this.stage = 'RIVER';
             this.dealCommunityCard();
             this.initBettingRound();
+            this.lastEvent = { seq: ++this.eventSeq, type: 'stage', stage: 'RIVER' };
         }
         else if (this.stage === 'RIVER') {
             this.stage = 'SHOWDOWN';
@@ -430,6 +453,7 @@ class Table {
             })),
         };
         this.stage = 'SHOWDOWN';
+        this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
     }
     evaluateShowdown() {
         const pots = this.calculatePots();
@@ -491,6 +515,7 @@ class Table {
         }
         this.wasWonByFold = false;
         this.currentTurn = -1;
+        this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
         this.showdownResults = {
             winners: winnersList,
             allPlayerHands: this.players.map((p) => {
@@ -573,11 +598,14 @@ class Table {
         this.showdownResults = null;
         this.wasWonByFold = false;
         this.currentTurn = -1;
+        this.lastEvent = { seq: ++this.eventSeq, type: 'showdown', stage: 'SHOWDOWN' };
         this.currentHighestBet = 0;
         this.minRaise = 0;
         this.lastRaiseAmount = 0;
         this.hasActedMap.clear();
         this.cannotRaiseSet.clear();
+        this.turnDeadline = null;
+        this.lastEvent = { seq: ++this.eventSeq, type: 'reset', stage: 'WAITING' };
         const removed = this.players.filter((p) => !p.isActive);
         for (const p of removed) {
             this.removePlayer(p.id);

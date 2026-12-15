@@ -14,7 +14,9 @@ export class Player {
   constructor(
     public id: string,      // socket ID or user ID
     public username: string,
-    public chips: number     // initial stack size
+    public chips: number,    // initial stack size
+    public avatarColor: string = '#10b981',
+    public avatarIcon: string = ''
   ) {}
 
   resetForNewRound(): void {

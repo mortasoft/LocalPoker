@@ -4,6 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.setupSocketIO = setupSocketIO;
+const crypto_1 = require("crypto");
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../db");
 const config_1 = require("../config");
@@ -12,13 +13,32 @@ const Player_1 = require("../engine/Player");
 const CHAT_MAX_MESSAGES = 5;
 const CHAT_WINDOW_MS = 5000;
 const CHAT_MAX_LENGTH = 500;
+const REACTION_MAX_PER_WINDOW = 5;
+const REACTION_WINDOW_MS = 5000;
+const ALLOWED_REACTIONS = new Set(['🔥', '👏', '😂', '😱', '💎', '🃏', '💰', '😎', '💀', '🎉']);
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+function sanitizeColor(color, fallback = '#10b981') {
+    if (typeof color === 'string' && HEX_COLOR_REGEX.test(color.trim())) {
+        return color.trim();
+    }
+    return fallback;
+}
+function sanitizeIcon(icon, fallback = '') {
+    if (typeof icon === 'string') {
+        return Array.from(icon.trim()).slice(0, 2).join('');
+    }
+    return fallback;
+}
 function setupSocketIO(io, options = {}) {
     const showdownResetMs = options.showdownResetMs ?? 12000;
+    const turnDurationMs = options.turnDurationMs ?? 30000;
     // Encapsulated state per Socket.IO server instance
     const socketData = new Map();
     const userLobbyMap = new Map();
     const resetTimers = new Map();
+    const turnTimers = new Map();
     const chatTimestamps = new Map();
+    const reactionTimestamps = new Map();
     function clearResetTimer(lobbyId) {
         const existing = resetTimers.get(lobbyId);
         if (existing) {
@@ -26,9 +46,17 @@ function setupSocketIO(io, options = {}) {
             resetTimers.delete(lobbyId);
         }
     }
+    function clearTurnTimer(lobbyId) {
+        const existing = turnTimers.get(lobbyId);
+        if (existing) {
+            clearTimeout(existing);
+            turnTimers.delete(lobbyId);
+        }
+    }
     function cleanupLobbyIfEmpty(table) {
         if (table.players.length === 0) {
             clearResetTimer(table.id);
+            clearTurnTimer(table.id);
             lobbyManager_1.lobbyManager.deleteLobby(table.id);
         }
     }
@@ -50,8 +78,47 @@ function setupSocketIO(io, options = {}) {
             steps++;
         }
     }
+    function syncTurnTimer(table) {
+        clearTurnTimer(table.id);
+        if (table.stage === 'WAITING' ||
+            table.stage === 'SHOWDOWN' ||
+            table.currentTurn === -1 ||
+            !table.players[table.currentTurn]) {
+            table.turnDeadline = null;
+            return;
+        }
+        const turnPlayerId = table.players[table.currentTurn].id;
+        table.turnDurationMs = turnDurationMs;
+        table.turnDeadline = Date.now() + turnDurationMs;
+        const timer = setTimeout(async () => {
+            turnTimers.delete(table.id);
+            if (lobbyManager_1.lobbyManager.getLobby(table.id) !== table)
+                return;
+            if (table.stage === 'WAITING' || table.stage === 'SHOWDOWN')
+                return;
+            if (table.currentTurn === -1)
+                return;
+            const currentPlayer = table.players[table.currentTurn];
+            if (!currentPlayer || currentPlayer.id !== turnPlayerId)
+                return;
+            const canCheck = currentPlayer.currentBet === table.currentHighestBet;
+            const action = canCheck ? 'check' : 'fold';
+            try {
+                table.executeAction(currentPlayer.id, action);
+                console.log(`Tiempo agotado para ${currentPlayer.username}: auto-${action}`);
+                processInactiveTurns(table);
+                await handlePostActionState(table);
+            }
+            catch (err) {
+                console.error('Error al auto-accionar por tiempo agotado:', err);
+            }
+        }, turnDurationMs);
+        turnTimers.set(table.id, timer);
+    }
     async function handlePostActionState(table) {
         if (table.stage === 'SHOWDOWN') {
+            clearTurnTimer(table.id);
+            table.turnDeadline = null;
             await persistChips(table);
             broadcastTableState(io, table, socketData);
             clearResetTimer(table.id);
@@ -61,11 +128,13 @@ function setupSocketIO(io, options = {}) {
             resetTimers.set(table.id, timer);
         }
         else {
+            syncTurnTimer(table);
             broadcastTableState(io, table, socketData);
         }
     }
     function resetTableToWaiting(table) {
         resetTimers.delete(table.id);
+        clearTurnTimer(table.id);
         if (table.stage !== 'SHOWDOWN') {
             return;
         }
@@ -103,19 +172,26 @@ function setupSocketIO(io, options = {}) {
         const user = socket.user;
         console.log(`Cliente conectado: ${user.username} (Socket: ${socket.id})`);
         socketData.set(socket.id, { userId: user.id, lobbyId: null });
-        // 1. Join a lobby
-        socket.on('join_lobby', async (lobbyId) => {
+        // 1. Join a lobby (accepts string or { lobbyId, avatarColor, avatarIcon })
+        socket.on('join_lobby', async (payload) => {
             try {
-                if (typeof lobbyId !== 'string' || lobbyId.trim().length === 0) {
+                const rawLobbyId = typeof payload === 'string' ? payload : payload?.lobbyId;
+                if (typeof rawLobbyId !== 'string' || rawLobbyId.trim().length === 0) {
                     socket.emit('error_message', 'ID de sala inválido.');
                     return;
                 }
-                const cleanLobbyId = lobbyId.trim();
+                const cleanLobbyId = rawLobbyId.trim().toUpperCase();
                 const table = lobbyManager_1.lobbyManager.getLobby(cleanLobbyId);
                 if (!table) {
                     socket.emit('error_message', 'La sala no existe.');
                     return;
                 }
+                const requestedColor = typeof payload === 'object' && payload
+                    ? sanitizeColor(payload.avatarColor, user.avatarColor || '#10b981')
+                    : sanitizeColor(user.avatarColor, '#10b981');
+                const requestedIcon = typeof payload === 'object' && payload
+                    ? sanitizeIcon(payload.avatarIcon, user.avatarIcon || '')
+                    : sanitizeIcon(user.avatarIcon, '');
                 // Prevent multi-table chip duplication
                 const existingSession = userLobbyMap.get(user.id);
                 if (existingSession && existingSession.lobbyId !== cleanLobbyId) {
@@ -127,7 +203,9 @@ function setupSocketIO(io, options = {}) {
                     userLobbyMap.delete(user.id);
                 }
                 // Disassociate stale socket if reconnecting from a new tab/connection
-                if (existingSession && existingSession.lobbyId === cleanLobbyId && existingSession.socketId !== socket.id) {
+                if (existingSession &&
+                    existingSession.lobbyId === cleanLobbyId &&
+                    existingSession.socketId !== socket.id) {
                     const oldSocket = io.sockets.sockets.get(existingSession.socketId);
                     if (oldSocket) {
                         oldSocket.leave(cleanLobbyId);
@@ -137,6 +215,8 @@ function setupSocketIO(io, options = {}) {
                 let player = table.getPlayer(user.id);
                 if (player) {
                     player.isActive = true;
+                    player.avatarColor = requestedColor;
+                    player.avatarIcon = requestedIcon;
                     console.log(`Jugador ${user.username} reconectó a la sala ${cleanLobbyId}`);
                 }
                 else {
@@ -144,12 +224,16 @@ function setupSocketIO(io, options = {}) {
                         socket.emit('error_message', 'La sala está llena.');
                         return;
                     }
-                    const dbUser = await db_1.prisma.user.findUnique({ where: { id: user.id } });
-                    if (!dbUser) {
-                        socket.emit('error_message', 'Usuario no encontrado en base de datos.');
-                        return;
+                    let startingChips = 10000;
+                    if (!user.isGuest && !user.id.startsWith('guest_')) {
+                        const dbUser = await db_1.prisma.user.findUnique({ where: { id: user.id } });
+                        if (!dbUser) {
+                            socket.emit('error_message', 'Usuario no encontrado en base de datos.');
+                            return;
+                        }
+                        startingChips = dbUser.chips;
                     }
-                    player = new Player_1.Player(user.id, user.username, dbUser.chips);
+                    player = new Player_1.Player(user.id, user.username, startingChips, requestedColor, requestedIcon);
                     // If joining mid-hand, sit out until next round
                     if (table.stage !== 'WAITING') {
                         player.isFolded = true;
@@ -184,7 +268,7 @@ function setupSocketIO(io, options = {}) {
             if (!player)
                 return;
             if (player.chips <= 0) {
-                socket.emit('error_message', 'No tienes fichas suficientes para jugar.');
+                socket.emit('error_message', 'No tienes fichas suficientes para jugar. Usa Recargar fichas.');
                 return;
             }
             player.isReady = !player.isReady;
@@ -206,6 +290,41 @@ function setupSocketIO(io, options = {}) {
             else {
                 broadcastTableState(io, table, socketData);
             }
+        });
+        // 2b. Free rebuy when chips === 0 in WAITING
+        socket.on('player_rebuy', async () => {
+            const metadata = socketData.get(socket.id);
+            if (!metadata || !metadata.lobbyId) {
+                socket.emit('error_message', 'No estás en ninguna sala.');
+                return;
+            }
+            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+            if (!table)
+                return;
+            if (table.stage !== 'WAITING') {
+                socket.emit('error_message', 'Solo puedes recargar fichas entre manos.');
+                return;
+            }
+            const player = table.getPlayer(metadata.userId);
+            if (!player)
+                return;
+            if (player.chips > 0) {
+                socket.emit('error_message', 'Solo puedes recargar cuando te quedas sin fichas.');
+                return;
+            }
+            player.chips = 10000;
+            if (!user.isGuest && !user.id.startsWith('guest_')) {
+                try {
+                    await db_1.prisma.user.updateMany({
+                        where: { id: user.id },
+                        data: { chips: 10000 },
+                    });
+                }
+                catch (err) {
+                    console.error('Error al persistir rebuy en BD:', err);
+                }
+            }
+            broadcastTableState(io, table, socketData);
         });
         // 3. Player actions (fold, check, call, raise)
         socket.on('game_action', async (data) => {
@@ -287,9 +406,41 @@ function setupSocketIO(io, options = {}) {
             }
             recent.push(now);
             chatTimestamps.set(user.id, recent);
+            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+            const player = table?.getPlayer(user.id);
             io.to(metadata.lobbyId).emit('chat_message', {
+                id: (0, crypto_1.randomUUID)(),
+                senderId: user.id,
                 sender: user.username,
+                avatarColor: player?.avatarColor || user.avatarColor || '#10b981',
+                avatarIcon: player?.avatarIcon || user.avatarIcon || '',
                 text: trimmed,
+                timestamp: now,
+            });
+        });
+        // 6. Floating table reactions
+        socket.on('table_reaction', (emoji) => {
+            const metadata = socketData.get(socket.id);
+            if (!metadata || !metadata.lobbyId)
+                return;
+            if (typeof emoji !== 'string' || !ALLOWED_REACTIONS.has(emoji)) {
+                return;
+            }
+            const now = Date.now();
+            const recent = (reactionTimestamps.get(user.id) || []).filter((ts) => now - ts < REACTION_WINDOW_MS);
+            if (recent.length >= REACTION_MAX_PER_WINDOW) {
+                return;
+            }
+            recent.push(now);
+            reactionTimestamps.set(user.id, recent);
+            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+            const player = table?.getPlayer(user.id);
+            io.to(metadata.lobbyId).emit('table_reaction', {
+                id: (0, crypto_1.randomUUID)(),
+                playerId: user.id,
+                username: user.username,
+                avatarColor: player?.avatarColor || user.avatarColor || '#10b981',
+                emoji,
                 timestamp: now,
             });
         });
@@ -353,8 +504,12 @@ async function persistChips(table) {
         }
     }
     console.log(`=============================================================\n`);
+    const registeredPlayers = table.players.filter((p) => !p.id.startsWith('guest_'));
+    if (registeredPlayers.length === 0) {
+        return;
+    }
     try {
-        await db_1.prisma.$transaction(table.players.map((player) => db_1.prisma.user.updateMany({
+        await db_1.prisma.$transaction(registeredPlayers.map((player) => db_1.prisma.user.updateMany({
             where: { id: player.id },
             data: { chips: player.chips },
         })));
@@ -370,6 +525,8 @@ async function persistChips(table) {
 function getMaskedTableState(table, recipientUserId) {
     return {
         id: table.id,
+        smallBlind: table.smallBlindAmount,
+        bigBlind: table.bigBlindAmount,
         stage: table.stage,
         communityCards: table.communityCards.map((c) => c.toShortString()),
         pot: table.getTotalPot(),
@@ -379,6 +536,9 @@ function getMaskedTableState(table, recipientUserId) {
         sbIndex: table.sbIndex,
         bbIndex: table.bbIndex,
         currentTurn: table.currentTurn,
+        turnDeadline: table.turnDeadline,
+        turnDurationMs: table.turnDurationMs,
+        lastEvent: table.lastEvent,
         showdownResults: table.showdownResults,
         players: table.players.map((p) => {
             const isSelf = p.id === recipientUserId;
@@ -386,6 +546,8 @@ function getMaskedTableState(table, recipientUserId) {
             return {
                 id: p.id,
                 username: p.username,
+                avatarColor: p.avatarColor,
+                avatarIcon: p.avatarIcon,
                 chips: p.chips,
                 currentBet: p.currentBet,
                 totalRoundBet: p.totalRoundBet,
