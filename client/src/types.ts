@@ -100,6 +100,20 @@ export interface TableState {
   players: PlayerState[];
 }
 
+export type DealerEventKind = 'deal' | 'stage' | 'action' | 'showdown';
+
+export interface DealerMessageMeta {
+  kind: DealerEventKind;
+  action?: string;
+  actor?: string;
+  amount?: number;
+  stage?: GameStage;
+  communityCards?: string[];
+  pot?: number;
+  winners?: { name: string; amountWon: number; handName: string }[];
+  blindsInfo?: string;
+}
+
 export interface ChatMessage {
   id?: string;
   senderId?: string;
@@ -109,6 +123,7 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   isSystem?: boolean;
+  systemMeta?: DealerMessageMeta;
 }
 
 export interface TableReaction {

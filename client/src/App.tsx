@@ -21,7 +21,7 @@ import { LobbyBrowserScreen } from './components/LobbyBrowserScreen';
 import { GameRoomScreen } from './components/GameRoomScreen';
 import { soundFX } from './utils/sound';
 import { loungeMusic } from './utils/music';
-import { buildTableNarration } from './utils/tableNarrator';
+import { buildDealerEntries } from './utils/tableNarrator';
 import { BrandCrest } from './components/ui/BrandMark';
 
 function readInitialTargetRoom(): string {
@@ -157,18 +157,18 @@ export const App: React.FC = () => {
         if (state.lastEvent && state.lastEvent.seq !== lastLoggedEventSeqRef.current) {
           lastLoggedEventSeqRef.current = state.lastEvent.seq;
           const myId = userIdRef.current;
-          const { dealerLogText } = buildTableNarration(state, myId);
-          if (dealerLogText) {
+          const entries = buildDealerEntries(state, myId);
+          if (entries.length > 0) {
+            const now = Date.now();
+            const seq = state.lastEvent.seq;
             setMessages((prev) => [
-              ...prev.slice(-79),
-              {
-                id: `dealer-${state.lastEvent!.seq}-${Date.now()}`,
-                sender: 'Crupier',
-                text: dealerLogText,
-                timestamp: Date.now(),
-                isSystem: true,
-              },
-            ]);
+              ...prev,
+              ...entries.map((entry, i) => ({
+                ...entry,
+                id: `dealer-${seq}-${i}-${now}`,
+                timestamp: now,
+              })),
+            ].slice(-100));
           }
         }
       });

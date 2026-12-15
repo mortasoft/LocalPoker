@@ -18,6 +18,7 @@ import { PhaserTableCanvas } from '../game/PhaserTableCanvas';
 import { AudioSettingsPanel } from './AudioControls';
 import { FloatingReactions } from './FloatingReactions';
 import { RoomChat } from './RoomChat';
+import { ShowdownOverlay } from './ShowdownOverlay';
 import { Sheet } from './ui/Sheet';
 import { ChipIcon } from './ui/ChipIcon';
 import { soundFX } from '../utils/sound';
@@ -75,6 +76,13 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const [raiseAmount, setRaiseAmount] = useState(40);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [preAction, setPreAction] = useState<PreAction>(null);
+  const [dismissedShowdownSeq, setDismissedShowdownSeq] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (tableState?.stage !== 'SHOWDOWN') {
+      setDismissedShowdownSeq(null);
+    }
+  }, [tableState?.stage]);
 
   const chatVisible = isDesktop || chatOpen;
 
@@ -291,6 +299,12 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const btnH = isShort ? 'min-h-[46px]' : 'min-h-[56px]';
 
   const winners = tableState?.stage === 'SHOWDOWN' ? tableState.showdownResults?.winners ?? [] : [];
+  const showdownSeq =
+    tableState?.stage === 'SHOWDOWN' ? (tableState.lastEvent?.seq ?? -1) : null;
+  const showdownOpen =
+    tableState?.stage === 'SHOWDOWN' &&
+    Boolean(tableState.showdownResults && tableState.showdownResults.winners.length > 0) &&
+    dismissedShowdownSeq !== showdownSeq;
   const narration = useMemo(() => buildTableNarration(tableState, myUserId), [tableState, myUserId]);
 
   const winProb = useMemo(() => {
@@ -312,6 +326,36 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   }, [tableState, inHand, me, myUserId]);
 
   /* ───────── render ───────── */
+  const narrativeBanner = tableState ? (
+    <div
+      className={`rounded-xl px-3 py-1.5 border ${
+        narration.isMyTurn
+          ? 'bg-felt-600/20 border-felt-400/40'
+          : 'bg-white/[0.04] border-white/10'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p
+          className={`text-xs font-bold leading-snug ${
+            narration.isMyTurn ? 'text-felt-200' : 'text-stone-100'
+          }`}
+        >
+          {narration.headline}
+        </p>
+        {narration.nextLabel && (
+          <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-400/35 text-sky-200">
+            Siguiente: {narration.nextLabel}
+          </span>
+        )}
+      </div>
+      {narration.detail && (
+        <p className="text-[11px] text-stone-300 leading-snug mt-0.5">
+          {narration.detail}
+        </p>
+      )}
+    </div>
+  ) : null;
+
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex vip-room-bg">
       <div className="flex-1 min-w-0 relative flex flex-col">
@@ -391,39 +435,8 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
             <PhaserTableCanvas tableState={tableState} myUserId={myUserId} />
             <FloatingReactions socket={socket} />
 
-            {/* Live narrative banner */}
-            {tableState && !(winners.length > 0 && isPortrait && !isDesktop) && (
-              <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(94%,540px)] animate-fade-in">
-                <div
-                  className={`rounded-2xl px-3.5 py-2 backdrop-blur-md border shadow-xl ${
-                    narration.isMyTurn
-                      ? 'bg-felt-600/25 border-felt-400/50'
-                      : 'bg-ink-950/80 border-gold-400/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p
-                      className={`text-xs sm:text-sm font-bold truncate ${
-                        narration.isMyTurn ? 'text-felt-300' : 'text-stone-100'
-                      }`}
-                    >
-                      {narration.headline}
-                    </p>
-                    {narration.nextLabel && (
-                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-400/35 text-sky-200">
-                        Siguiente: {narration.nextLabel}
-                      </span>
-                    )}
-                  </div>
-                  {narration.detail && (
-                    <p className="text-[11px] text-stone-300 truncate mt-0.5">{narration.detail}</p>
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* Showdown banner */}
-            {winners.length > 0 && isPortrait && !isDesktop && (
+            {!showdownOpen && winners.length > 0 && isPortrait && !isDesktop && (
               <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(92%,420px)] animate-pop-in">
                 <div className="rounded-2xl vip-panel-gold px-4 py-3 text-center">
                   <div className="flex items-center justify-center gap-2 text-gold-300 font-display font-bold text-[11px] uppercase tracking-[0.25em]">
@@ -537,56 +550,59 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
             <div className={`${sideDock ? 'w-full mt-auto' : 'max-w-2xl mx-auto'} space-y-2.5`}>
               {/* Waiting for the hand to start */}
               {tableState?.stage === 'WAITING' && (
-                <div className={`flex flex-col gap-2.5 ${sideDock ? '' : 'sm:flex-row sm:items-center'}`}>
-                  <div className="flex items-center justify-between sm:justify-start gap-3 px-1 flex-1">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-[0.18em] text-stone-400 font-semibold">Jugadores listos</p>
-                      <p className="text-sm font-bold text-stone-100 tabular">
-                        <span className="text-gold-200">{readyCount}</span>
-                        <span className="text-stone-500"> / {activeCount}</span>
-                        {activeCount < 2 && <span className="text-stone-400 font-medium text-xs ml-2">· mínimo 2</span>}
-                      </p>
-                    </div>
-                    {me && (
-                      <div className="text-right sm:hidden">
-                        <p className="text-[10px] uppercase tracking-[0.18em] text-stone-400 font-semibold">Tus fichas</p>
-                        <p className="text-sm font-bold gold-text tabular">{formatChips(me.chips)}</p>
+                <div className="space-y-2">
+                  {narrativeBanner}
+                  <div className={`flex flex-col gap-2.5 ${sideDock ? '' : 'sm:flex-row sm:items-center'}`}>
+                    <div className="flex items-center justify-between sm:justify-start gap-3 px-1 flex-1">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-[0.18em] text-stone-400 font-semibold">Jugadores listos</p>
+                        <p className="text-sm font-bold text-stone-100 tabular">
+                          <span className="text-gold-200">{readyCount}</span>
+                          <span className="text-stone-500"> / {activeCount}</span>
+                          {activeCount < 2 && <span className="text-stone-400 font-medium text-xs ml-2">· mínimo 2</span>}
+                        </p>
                       </div>
-                    )}
-                  </div>
+                      {me && (
+                        <div className="text-right sm:hidden">
+                          <p className="text-[10px] uppercase tracking-[0.18em] text-stone-400 font-semibold">Tus fichas</p>
+                          <p className="text-sm font-bold gold-text tabular">{formatChips(me.chips)}</p>
+                        </div>
+                      )}
+                    </div>
 
-                  <div className={`flex gap-2 ${sideDock ? 'flex-col' : 'items-center'}`}>
-                    {activeCount < 2 && (
-                      <button type="button" onClick={handleShare} className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}>
-                        <Share2 className="w-4 h-4 text-gold-300" />
-                        Invitar
-                      </button>
-                    )}
-                    {me && me.chips <= 0 && (
+                    <div className={`flex gap-2 ${sideDock ? 'flex-col' : 'items-center'}`}>
+                      {activeCount < 2 && (
+                        <button type="button" onClick={handleShare} className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}>
+                          <Share2 className="w-4 h-4 text-gold-300" />
+                          Invitar
+                        </button>
+                      )}
+                      {me && me.chips <= 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFX.playRebuy();
+                            socket?.emit('player_rebuy');
+                          }}
+                          className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}
+                        >
+                          <Coins className="w-4 h-4 text-gold-300" />
+                          Recargar 10,000
+                        </button>
+                      )}
                       <button
                         type="button"
+                        disabled={!me || me.chips <= 0}
                         onClick={() => {
-                          soundFX.playRebuy();
-                          socket?.emit('player_rebuy');
+                          soundFX.playClick();
+                          socket?.emit('player_ready');
                         }}
-                        className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}
+                        className={`btn flex-[2] sm:flex-none sm:min-w-[200px] px-6 ${btnH} text-[15px] ${me?.isReady ? 'btn-ghost' : 'btn-gold'
+                          }`}
                       >
-                        <Coins className="w-4 h-4 text-gold-300" />
-                        Recargar 10,000
+                        {me?.isReady ? 'Cancelar · Listo ✓' : 'Estoy listo'}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      disabled={!me || me.chips <= 0}
-                      onClick={() => {
-                        soundFX.playClick();
-                        socket?.emit('player_ready');
-                      }}
-                      className={`btn flex-[2] sm:flex-none sm:min-w-[200px] px-6 ${btnH} text-[15px] ${me?.isReady ? 'btn-ghost' : 'btn-gold'
-                        }`}
-                    >
-                      {me?.isReady ? 'Cancelar · Listo ✓' : 'Estoy listo'}
-                    </button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -618,6 +634,7 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                       </span>
                     )}
                   </div>
+                  {narrativeBanner}
                   {canRaise && raiseOpen && (
                     <div className="rounded-2xl vip-inset p-3 space-y-2 animate-sheet-up">
                       <div className="flex items-center gap-2">
@@ -746,9 +763,6 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                   <div className="flex items-center justify-between gap-3 px-1 text-xs">
                     <span className="text-stone-300 truncate">
                       Turno de <strong className="text-gold-200">{turnPlayerName || '…'}</strong>
-                      {narration.nextLabel && (
-                        <span className="text-stone-400 ml-1.5">· Siguiente: {narration.nextLabel}</span>
-                      )}
                       {secondsLeft !== null && <span className="text-stone-400 tabular ml-1.5">({secondsLeft}s)</span>}
                     </span>
                     {me && (
@@ -758,6 +772,7 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                       </span>
                     )}
                   </div>
+                  {narrativeBanner}
 
                   {amInHand ? (
                     <div className={`grid ${sideDock ? 'grid-cols-1' : 'grid-cols-3'} gap-2`}>
@@ -916,6 +931,17 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
           </button>
         </div>
       </Sheet>
+
+      {/* Showdown animated result overlay */}
+      {showdownOpen && tableState && tableState.showdownResults && (
+        <ShowdownOverlay
+          communityCards={tableState.communityCards}
+          showdownResults={tableState.showdownResults}
+          players={tableState.players}
+          myUserId={myUserId}
+          onClose={() => setDismissedShowdownSeq(showdownSeq)}
+        />
+      )}
 
       {/* Leave confirmation */}
       <Sheet open={leaveConfirmOpen} title="¿Abandonar la mano?" onClose={() => setLeaveConfirmOpen(false)} maxWidth="sm:max-w-sm">
