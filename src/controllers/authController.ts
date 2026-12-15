@@ -9,6 +9,7 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 const GUEST_NAME_REGEX = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]+$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync('dummy-password-timing-guard', 10);
 
 export async function register(req: AuthenticatedRequest, res: Response): Promise<void> {
   const { username, password } = req.body ?? {};
@@ -44,7 +45,10 @@ export async function register(req: AuthenticatedRequest, res: Response): Promis
     });
 
     if (existingUser) {
-      res.status(400).json({ error: 'El nombre de usuario ya está registrado.' });
+      await bcrypt.hash(password, 10);
+      res.status(400).json({
+        error: 'No se pudo completar el registro. Prueba con otro usuario o inicia sesión.',
+      });
       return;
     }
 
@@ -101,6 +105,7 @@ export async function login(req: AuthenticatedRequest, res: Response): Promise<v
     });
 
     if (!user) {
+      await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
       res.status(401).json({ error: 'Credenciales inválidas.' });
       return;
     }

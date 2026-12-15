@@ -1,10 +1,10 @@
 import { AuthUser, LobbySummary } from './types';
 
-const TOKEN_KEY = 'localpoker_token';
-const ACTIVE_LOBBY_KEY = 'localpoker_active_lobby';
-const AVATAR_COLOR_KEY = 'localpoker_avatar_color';
-const AVATAR_ICON_KEY = 'localpoker_avatar_icon';
-const NICKNAME_KEY = 'localpoker_nickname';
+const TOKEN_KEY = 'mortapoker_token';
+const ACTIVE_LOBBY_KEY = 'mortapoker_active_lobby';
+const AVATAR_COLOR_KEY = 'mortapoker_avatar_color';
+const AVATAR_ICON_KEY = 'mortapoker_avatar_icon';
+const NICKNAME_KEY = 'mortapoker_nickname';
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -104,7 +104,8 @@ export async function listLobbies(token: string): Promise<LobbySummary[]> {
 export async function createLobby(
   token: string,
   smallBlind: number,
-  bigBlind: number
+  bigBlind: number,
+  turnTimerSeconds: number | null = 30
 ): Promise<{ lobby: LobbySummary }> {
   return requestJson<{ lobby: LobbySummary }>('/api/lobbies', {
     method: 'POST',
@@ -112,6 +113,6 @@ export async function createLobby(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ smallBlind, bigBlind }),
+    body: JSON.stringify({ smallBlind, bigBlind, turnTimerSeconds }),
   });
 }

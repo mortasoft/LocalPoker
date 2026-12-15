@@ -64,11 +64,13 @@ export class Table {
   constructor(
     public id: string,
     smallBlind = 10,
-    bigBlind = 20
+    bigBlind = 20,
+    turnDurationMs: number | null = 30_000
   ) {
     this.deck = new Deck();
     this.smallBlindAmount = smallBlind;
     this.bigBlindAmount = bigBlind;
+    this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
   }
 
   addPlayer(player: Player): void {

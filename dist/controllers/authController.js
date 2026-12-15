@@ -15,6 +15,7 @@ const config_1 = require("../config");
 const USERNAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 const GUEST_NAME_REGEX = /^[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ _-]+$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const DUMMY_BCRYPT_HASH = bcryptjs_1.default.hashSync('dummy-password-timing-guard', 10);
 async function register(req, res) {
     const { username, password } = req.body ?? {};
     if (typeof username !== 'string' || typeof password !== 'string') {
@@ -41,7 +42,10 @@ async function register(req, res) {
             where: { username: normalizedUsername },
         });
         if (existingUser) {
-            res.status(400).json({ error: 'El nombre de usuario ya está registrado.' });
+            await bcryptjs_1.default.hash(password, 10);
+            res.status(400).json({
+                error: 'No se pudo completar el registro. Prueba con otro usuario o inicia sesión.',
+            });
             return;
         }
         const hashedPassword = await bcryptjs_1.default.hash(password, 10);
@@ -86,6 +90,7 @@ async function login(req, res) {
             where: { username: normalizedUsername },
         });
         if (!user) {
+            await bcryptjs_1.default.compare(password, DUMMY_BCRYPT_HASH);
             res.status(401).json({ error: 'Credenciales inválidas.' });
             return;
         }

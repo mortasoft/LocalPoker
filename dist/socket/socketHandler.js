@@ -31,7 +31,7 @@ function sanitizeIcon(icon, fallback = '') {
 }
 function setupSocketIO(io, options = {}) {
     const showdownResetMs = options.showdownResetMs ?? 12000;
-    const turnDurationMs = options.turnDurationMs ?? 30000;
+    const overrideTurnDurationMs = options.turnDurationMs;
     const disconnectGraceMs = options.disconnectGraceMs ?? 15000;
     // Encapsulated state per Socket.IO server instance
     const socketData = new Map();
@@ -96,9 +96,14 @@ function setupSocketIO(io, options = {}) {
             table.turnDeadline = null;
             return;
         }
+        const effectiveTurnMs = table.turnDurationMs <= 0 ? 0 : (overrideTurnDurationMs ?? table.turnDurationMs);
+        if (effectiveTurnMs <= 0) {
+            table.turnDeadline = null;
+            return;
+        }
         const turnPlayerId = table.players[table.currentTurn].id;
-        table.turnDurationMs = turnDurationMs;
-        table.turnDeadline = Date.now() + turnDurationMs;
+        table.turnDurationMs = effectiveTurnMs;
+        table.turnDeadline = Date.now() + effectiveTurnMs;
         const timer = setTimeout(async () => {
             turnTimers.delete(table.id);
             if (lobbyManager_1.lobbyManager.getLobby(table.id) !== table)
@@ -121,7 +126,7 @@ function setupSocketIO(io, options = {}) {
             catch (err) {
                 console.error('Error al auto-accionar por tiempo agotado:', err);
             }
-        }, turnDurationMs);
+        }, effectiveTurnMs);
         turnTimers.set(table.id, timer);
     }
     async function handlePostActionState(table) {

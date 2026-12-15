@@ -5,7 +5,36 @@ exports.createLobby = createLobby;
 const crypto_1 = require("crypto");
 const lobbyManager_1 = require("../engine/lobbyManager");
 const MAX_BLIND_AMOUNT = 1_000_000;
+const MIN_TURN_SECONDS = 5;
+const MAX_TURN_SECONDS = 300;
+const DEFAULT_TURN_SECONDS = 30;
 const ROOM_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+function parseTurnTimerSeconds(value) {
+    if (value === undefined) {
+        return { ok: true, seconds: DEFAULT_TURN_SECONDS };
+    }
+    if (value === null || value === false || value === 0 || value === '0' || value === '') {
+        return { ok: true, seconds: null };
+    }
+    if (typeof value === 'number') {
+        if (!Number.isInteger(value) || value < MIN_TURN_SECONDS || value > MAX_TURN_SECONDS) {
+            return { ok: false };
+        }
+        return { ok: true, seconds: value };
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (!/^\d+$/.test(trimmed)) {
+            return { ok: false };
+        }
+        const parsed = Number(trimmed);
+        if (!Number.isSafeInteger(parsed) || parsed < MIN_TURN_SECONDS || parsed > MAX_TURN_SECONDS) {
+            return { ok: false };
+        }
+        return { ok: true, seconds: parsed };
+    }
+    return { ok: false };
+}
 function parseStrictPositiveInt(value) {
     if (typeof value === 'number') {
         if (!Number.isInteger(value) || value <= 0 || value > MAX_BLIND_AMOUNT) {
@@ -43,7 +72,7 @@ function listLobbies(req, res) {
     res.json(lobbies);
 }
 function createLobby(req, res) {
-    const { smallBlind, bigBlind } = req.body ?? {};
+    const { smallBlind, bigBlind, turnTimerSeconds } = req.body ?? {};
     const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
     const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
     let sb = 10;
@@ -80,6 +109,13 @@ function createLobby(req, res) {
         });
         return;
     }
+    const parsedTimer = parseTurnTimerSeconds(turnTimerSeconds);
+    if (!parsedTimer.ok) {
+        res.status(400).json({
+            error: `El tiempo por turno debe ser 0 (sin límite) o un entero entre ${MIN_TURN_SECONDS} y ${MAX_TURN_SECONDS} segundos.`,
+        });
+        return;
+    }
     const roomCode = generateUniqueRoomCode();
     if (!roomCode) {
         res.status(503).json({
@@ -87,14 +123,16 @@ function createLobby(req, res) {
         });
         return;
     }
+    const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
     try {
-        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb);
+        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs);
         res.status(201).json({
             message: 'Sala creada con éxito.',
             lobby: {
                 id: table.id,
                 smallBlind: table.smallBlindAmount,
                 bigBlind: table.bigBlindAmount,
+                turnTimerSeconds: parsedTimer.seconds,
                 playerCount: 0,
                 maxPlayers: 8,
                 stage: table.stage,

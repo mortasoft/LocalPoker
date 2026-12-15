@@ -5,9 +5,10 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Configurar entorno de prueba ANTES de cargar app/config/db/socketHandler
-process.env.JWT_SECRET = 'test-jwt-secret-localpoker';
+process.env.JWT_SECRET = 'test-jwt-secret-mortapoker';
 process.env.NODE_ENV = 'test';
 process.env.DISABLE_RATE_LIMIT = 'true';
+process.env.ADMIN_PASSWORD = 'test-admin-secret';
 
 interface UserRecord {
   id: string;
@@ -80,6 +81,19 @@ const mockPrisma = {
       }
       Object.assign(existing, data, { updatedAt: new Date() });
       return { count: 1 };
+    },
+    async findMany(args?: { select?: Record<string, boolean> }) {
+      const list = Array.from(usersStore.values());
+      if (!args?.select) {
+        return list.map((u) => ({ ...u }));
+      }
+      return list.map((u) => {
+        const picked: Record<string, any> = {};
+        for (const [k, include] of Object.entries(args.select!)) {
+          if (include) picked[k] = (u as any)[k];
+        }
+        return picked;
+      });
     },
   },
   async $transaction(ops: Promise<any>[] | ((tx: any) => Promise<any>)) {
@@ -260,13 +274,16 @@ describe('REST API & Socket.io Integration', () => {
     assert.ok(regData.token);
     assert.equal(regData.user.chips, 10000);
 
-    // Duplicado
+    // Duplicado (mensaje neutro anti-enumeración)
     const dup = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: 'Alice_1', password: 'password123' }),
     });
     assert.equal(dup.status, 400);
+    const dupData = (await dup.json()) as any;
+    assert.doesNotMatch(dupData.error, /ya está registrado/i);
+    assert.match(dupData.error, /No se pudo completar el registro/i);
 
     // Login
     const login = await fetch(`${baseUrl}/api/auth/login`, {
@@ -312,20 +329,47 @@ describe('REST API & Socket.io Integration', () => {
     const ok = await fetch(`${baseUrl}/api/lobbies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ smallBlind: 25, bigBlind: 50 }),
+      body: JSON.stringify({ smallBlind: 25, bigBlind: 50, turnTimerSeconds: 45 }),
     });
     assert.equal(ok.status, 201);
     const created = (await ok.json()) as any;
     assert.match(created.lobby.id, /^[A-Z0-9]{5}$/);
+    assert.equal(created.lobby.turnTimerSeconds, 45);
+
+    // Sala sin límite de tiempo y validaciones de turnTimerSeconds
+    const badTimerLow = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, turnTimerSeconds: 2 }),
+    });
+    assert.equal(badTimerLow.status, 400);
+
+    const badTimerHigh = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, turnTimerSeconds: 500 }),
+    });
+    assert.equal(badTimerHigh.status, 400);
+
+    const noTimerRes = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, turnTimerSeconds: null }),
+    });
+    assert.equal(noTimerRes.status, 201);
+    const noTimerCreated = (await noTimerRes.json()) as any;
+    assert.equal(noTimerCreated.lobby.turnTimerSeconds, null);
 
     const list = await fetch(`${baseUrl}/api/lobbies`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(list.status, 200);
     const lobbies = (await list.json()) as any[];
-    assert.ok(lobbies.some((l) => l.id === created.lobby.id));
+    assert.ok(lobbies.some((l) => l.id === created.lobby.id && l.turnTimerSeconds === 45));
+    assert.ok(lobbies.some((l) => l.id === noTimerCreated.lobby.id && l.turnTimerSeconds === null));
 
     lobbyManager.deleteLobby(created.lobby.id);
+    lobbyManager.deleteLobby(noTimerCreated.lobby.id);
   });
 
   it('aplica rate limiting (HTTP 429) cuando se excede el límite configurado', () => {
@@ -602,7 +646,7 @@ describe('REST API & Socket.io Integration', () => {
 
     const graceIo = new MockServer();
     setupSocketIO(graceIo as any, {
-      showdownResetMs: 50,
+      showdownResetMs: 120,
       turnDurationMs: 5000,
       disconnectGraceMs: 120,
     });
@@ -656,10 +700,126 @@ describe('REST API & Socket.io Integration', () => {
     assert.equal(lobby.stage, 'SHOWDOWN');
 
     // Esperar reset y limpiar el jugador restante
-    await new Promise((r) => setTimeout(r, 90));
+    await new Promise((r) => setTimeout(r, 150));
     const staySock = isG1Turn ? s2 : s1;
     await staySock.trigger('leave_lobby');
     staySock.disconnect();
     assert.equal(lobbyManager.getLobby('PK-RELOAD'), undefined);
+  });
+
+  it('protege endpoints admin y permite listar usuarios y restablecer contraseña', async () => {
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AdminTarget', password: 'oldPassword1' }),
+    });
+    assert.equal(reg.status, 201);
+
+    // Sin header o clave incorrecta -> 401
+    const noAuth = await fetch(`${baseUrl}/api/admin/users`);
+    assert.equal(noAuth.status, 401);
+
+    const wrongAuth = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { 'x-admin-password': 'wrong-password' },
+    });
+    assert.equal(wrongAuth.status, 401);
+
+    // Listar usuarios sin exponer password
+    const listRes = await fetch(`${baseUrl}/api/admin/users`, {
+      headers: { 'x-admin-password': 'test-admin-secret' },
+    });
+    assert.equal(listRes.status, 200);
+    const listData = (await listRes.json()) as any;
+    const found = listData.users.find((u: any) => u.username === 'AdminTarget');
+    assert.ok(found);
+    assert.equal(found.password, undefined);
+
+    // Validaciones de reset-password
+    const shortReset = await fetch(`${baseUrl}/api/admin/users/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-password': 'test-admin-secret',
+      },
+      body: JSON.stringify({ username: 'AdminTarget', newPassword: '123' }),
+    });
+    assert.equal(shortReset.status, 400);
+
+    const missingReset = await fetch(`${baseUrl}/api/admin/users/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-password': 'test-admin-secret',
+      },
+      body: JSON.stringify({ username: 'NoExiste99', newPassword: 'newPassword1' }),
+    });
+    assert.equal(missingReset.status, 404);
+
+    // Reset válido -> clave vieja falla, clave nueva inicia sesión
+    const okReset = await fetch(`${baseUrl}/api/admin/users/reset-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-password': 'test-admin-secret',
+      },
+      body: JSON.stringify({ username: 'AdminTarget', newPassword: 'newPassword1' }),
+    });
+    assert.equal(okReset.status, 200);
+
+    const oldLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AdminTarget', password: 'oldPassword1' }),
+    });
+    assert.equal(oldLogin.status, 401);
+
+    const newLogin = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AdminTarget', password: 'newPassword1' }),
+    });
+    assert.equal(newLogin.status, 200);
+  });
+
+  it('respeta salas configuradas sin límite de tiempo (turnDeadline null, sin auto-fold)', async () => {
+    const g1 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'NoTimerA' }),
+      })
+    ).json()) as any;
+    const g2 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'NoTimerB' }),
+      })
+    ).json()) as any;
+
+    const noTimerIo = new MockServer();
+    setupSocketIO(noTimerIo as any, { showdownResetMs: 50, disconnectGraceMs: 0 });
+
+    const lobby = lobbyManager.createLobby('NOTIM', 10, 20, 0);
+    const s1 = await noTimerIo.connectClient('nt-1', g1.token);
+    const s2 = await noTimerIo.connectClient('nt-2', g2.token);
+
+    await s1.trigger('join_lobby', 'NOTIM');
+    await s2.trigger('join_lobby', 'NOTIM');
+    await s1.trigger('player_ready');
+    await s2.trigger('player_ready');
+
+    assert.equal(lobby.stage, 'PRE_FLOP');
+    assert.equal(lobby.turnDeadline, null);
+
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(lobby.stage, 'PRE_FLOP');
+
+    await s1.trigger('leave_lobby');
+    await s2.trigger('leave_lobby');
+    await new Promise((r) => setTimeout(r, 80));
+    s1.disconnect();
+    s2.disconnect();
+    assert.equal(lobbyManager.getLobby('NOTIM'), undefined);
   });
 });

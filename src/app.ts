@@ -5,6 +5,7 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/authRoutes';
 import lobbyRoutes from './routes/lobbyRoutes';
+import adminRoutes from './routes/adminRoutes';
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.use(express.urlencoded({ extended: true }));
 // REST Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/lobbies', lobbyRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

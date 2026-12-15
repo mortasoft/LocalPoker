@@ -21,6 +21,7 @@ import { LobbyBrowserScreen } from './components/LobbyBrowserScreen';
 import { GameRoomScreen } from './components/GameRoomScreen';
 import { soundFX } from './utils/sound';
 import { loungeMusic } from './utils/music';
+import { BrandCrest } from './components/ui/BrandMark';
 
 function readInitialTargetRoom(): string {
   const params = new URLSearchParams(window.location.search);
@@ -224,12 +225,16 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleCreateLobby = async (sb: number, bb: number) => {
+  const handleCreateLobby = async (
+    sb: number,
+    bb: number,
+    turnTimerSeconds: number | null
+  ) => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await createLobby(token, sb, bb);
+      const res = await createLobby(token, sb, bb, turnTimerSeconds);
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {
       soundFX.playError();
@@ -285,8 +290,12 @@ export const App: React.FC = () => {
 
   if (restoringSession) {
     return (
-      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#060b10] text-slate-200 text-sm font-semibold">
-        Reconectando sesión…
+      <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center gap-5 vip-bg">
+        <BrandCrest size={72} />
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-gold-200/80 tracking-wide">
+          <span className="w-4 h-4 rounded-full border-2 border-gold-300/30 border-t-gold-300 animate-spin" />
+          Abriendo el salón VIP…
+        </div>
       </div>
     );
   }
@@ -345,7 +354,7 @@ export const App: React.FC = () => {
           <div
             role="alert"
             onClick={() => setError(null)}
-            className="fixed top-14 left-1/2 -translate-x-1/2 z-50 rounded-2xl bg-rose-950/95 border border-rose-500/60 px-4 py-2.5 text-xs font-bold text-rose-100 shadow-2xl cursor-pointer animate-pop-in"
+            className="fixed top-[calc(env(safe-area-inset-top)+4rem)] left-1/2 -translate-x-1/2 z-[70] max-w-[90vw] rounded-2xl bg-ruby-700/95 border border-ruby-500/60 px-4 py-2.5 text-sm font-bold text-white shadow-2xl cursor-pointer animate-pop-in backdrop-blur"
           >
             {error}
           </div>

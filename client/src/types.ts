@@ -21,6 +21,7 @@ export interface LobbySummary {
   maxPlayers: number;
   smallBlind: number;
   bigBlind: number;
+  turnTimerSeconds?: number | null;
   stage: GameStage;
 }
 
@@ -109,16 +110,16 @@ export interface TableReaction {
 
 export const AVATAR_COLORS = [
   '#10b981', // Esmeralda
-  '#0ea5e9', // Azul
-  '#8b5cf6', // Violeta
-  '#f59e0b', // Ámbar
-  '#ef4444', // Carmesí
-  '#ec4899', // Magenta
-  '#14b8a6', // Turquesa
-  '#6366f1', // Índigo
+  '#2563eb', // Zafiro
+  '#7c3aed', // Amatista
+  '#c3922c', // Oro
+  '#be123c', // Rubí
+  '#db2777', // Rosa
+  '#0d9488', // Turquesa
+  '#475569', // Ónix
 ] as const;
 
-export const AVATAR_ICONS = ['', '♠️', '♥️', '♦️', '♣️', '👑', '🦊', '🐯', '🦅', '💎'] as const;
+export const AVATAR_ICONS = ['', '♠️', '♥️', '♦️', '♣️', '👑', '💎', '🎩', '🦁', '🐯', '🦅', '🦊'] as const;
 
 export const TABLE_REACTIONS = ['🔥', '👏', '😂', '😱', '💎', '🃏', '💰', '😎'] as const;
 

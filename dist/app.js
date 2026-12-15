@@ -10,6 +10,7 @@ const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
 const authRoutes_1 = __importDefault(require("./routes/authRoutes"));
 const lobbyRoutes_1 = __importDefault(require("./routes/lobbyRoutes"));
+const adminRoutes_1 = __importDefault(require("./routes/adminRoutes"));
 const app = (0, express_1.default)();
 if (config_1.config.trustProxy) {
     app.set('trust proxy', 1);
@@ -22,6 +23,7 @@ app.use(express_1.default.urlencoded({ extended: true }));
 // REST Routes
 app.use('/api/auth', authRoutes_1.default);
 app.use('/api/lobbies', lobbyRoutes_1.default);
+app.use('/api/admin', adminRoutes_1.default);
 // Health check endpoint
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });

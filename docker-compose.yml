@@ -1,9 +1,9 @@
 services:
-  localpoker:
+  mortapoker:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: localpoker
+    container_name: mortapoker
     init: true
     restart: unless-stopped
     ports:
@@ -14,6 +14,7 @@ services:
       DATABASE_URL: file:/usr/src/app/data/poker.db
       JWT_SECRET: ${JWT_SECRET:?Debe definir JWT_SECRET en .env o en el entorno}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     volumes:
       # Volumen para persistir la base de datos SQLite fuera del ciclo de vida del contenedor
       - poker_data:/usr/src/app/data

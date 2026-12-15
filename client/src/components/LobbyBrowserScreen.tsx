@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowRight, LogOut, Plus, RefreshCw, Users } from 'lucide-react';
+import { ArrowRight, Clock, Hash, LogOut, Plus, RefreshCw, Spade, Users } from 'lucide-react';
 import { AuthUser, LobbySummary } from '../types';
 import { PlayerAvatarBadge } from './PlayerAvatarBadge';
 import { AudioControls } from './AudioControls';
+import { BrandMark } from './ui/BrandMark';
+import { ChipIcon } from './ui/ChipIcon';
 import { soundFX } from '../utils/sound';
+import { STAKE_TIERS, formatChips, formatChipsCompact, tierForBlinds } from '../utils/format';
 
 interface LobbyBrowserScreenProps {
   user: AuthUser;
@@ -13,7 +16,7 @@ interface LobbyBrowserScreenProps {
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
-  onCreateLobby: (smallBlind: number, bigBlind: number) => void;
+  onCreateLobby: (smallBlind: number, bigBlind: number, turnTimerSeconds: number | null) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
   musicEnabled: boolean;
@@ -24,12 +27,28 @@ interface LobbyBrowserScreenProps {
   onToggleSfx: () => void;
 }
 
-const BLIND_PRESETS = [
-  { label: '10 / 20', sb: 10, bb: 20 },
-  { label: '25 / 50', sb: 25, bb: 50 },
-  { label: '50 / 100', sb: 50, bb: 100 },
-  { label: '100 / 200', sb: 100, bb: 200 },
-];
+const SectionTitle: React.FC<{ children: React.ReactNode; right?: React.ReactNode }> = ({
+  children,
+  right,
+}) => (
+  <div className="flex items-center justify-between gap-3 mb-3.5">
+    <h2 className="font-display text-sm sm:text-base tracking-[0.14em] uppercase text-gold-100">
+      {children}
+    </h2>
+    {right}
+  </div>
+);
+
+const SeatDots: React.FC<{ count: number; max: number }> = ({ count, max }) => (
+  <div className="flex gap-1" aria-hidden="true">
+    {Array.from({ length: max }).map((_, i) => (
+      <span
+        key={i}
+        className={`w-1.5 h-1.5 rounded-full ${i < count ? 'bg-gold-300 shadow-[0_0_6px_rgba(233,199,106,0.8)]' : 'bg-white/12'}`}
+      />
+    ))}
+  </div>
+);
 
 export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   user,
@@ -50,7 +69,9 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   onToggleSfx,
 }) => {
   const [joinCode, setJoinCode] = useState('');
-  const [selectedPreset, setSelectedPreset] = useState(0);
+  const [selectedTier, setSelectedTier] = useState(0);
+  const [timerEnabled, setTimerEnabled] = useState(true);
+  const [turnSeconds, setTurnSeconds] = useState(30);
 
   const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,37 +81,21 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
     onJoinLobby(clean);
   };
 
-  return (
-    <div className="min-h-[100dvh] w-full bg-[#060b10] p-4 sm:p-6">
-      <div className="max-w-4xl mx-auto space-y-5">
-        {/* Header */}
-        <header className="rounded-3xl bg-[#0f172a] border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <PlayerAvatarBadge
-              username={user.username}
-              avatarColor={avatarColor}
-              avatarIcon={avatarIcon}
-              size="md"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-bold text-base text-slate-50">{user.username}</h1>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 border border-slate-700 text-slate-200">
-                  {user.isGuest ? 'Invitado' : 'Cuenta'}
-                </span>
-              </div>
-              <p className="text-xs font-bold text-emerald-400">
-                {user.chips.toLocaleString('es-MX')} fichas
-              </p>
-            </div>
-          </div>
+  const tier = STAKE_TIERS[selectedTier];
 
+  return (
+    <div className="min-h-[100dvh] w-full vip-bg relative">
+      <div className="vip-pattern" />
+
+      {/* Sticky header */}
+      <header className="sticky top-0 z-30 vip-glass border-x-0 border-t-0 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <BrandMark size="sm" subtitle="Salón principal" />
           <div className="flex items-center gap-2">
             <AudioControls
               musicEnabled={musicEnabled}
               musicVolume={musicVolume}
               sfxMuted={sfxMuted}
-              compact
               onToggleMusic={onToggleMusic}
               onChangeMusicVolume={onChangeMusicVolume}
               onToggleSfx={onToggleSfx}
@@ -101,164 +106,329 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                 soundFX.playClick();
                 onLogout();
               }}
-              className="px-3 py-2 min-h-[38px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
+              aria-label="Cerrar sesión"
+              className="icon-btn"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Salir</span>
+              <LogOut className="w-[18px] h-[18px]" />
             </button>
           </div>
-        </header>
+        </div>
+      </header>
+
+      <main className="relative max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))] space-y-5 sm:space-y-6">
+        {/* Profile card */}
+        <section className="vip-panel-gold rounded-[28px] p-4 sm:p-6 flex items-center gap-4 overflow-hidden">
+          <div
+            className="absolute -right-10 -top-16 w-56 h-56 rounded-full opacity-20 blur-3xl pointer-events-none"
+            style={{ background: avatarColor }}
+          />
+          <PlayerAvatarBadge
+            username={user.username}
+            avatarColor={avatarColor}
+            avatarIcon={avatarIcon}
+            size="lg"
+          />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-display font-bold text-lg sm:text-2xl text-stone-50 truncate">
+                {user.username}
+              </h1>
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                  user.isGuest
+                    ? 'border-white/15 text-stone-300 bg-white/5'
+                    : 'border-gold-400/50 text-gold-200 bg-gold-400/10'
+                }`}
+              >
+                {user.isGuest ? 'Invitado' : 'Miembro'}
+              </span>
+            </div>
+            <p className="text-[11px] uppercase tracking-[0.18em] text-stone-400 mt-1">Saldo disponible</p>
+            <div className="flex items-center gap-2 mt-0.5">
+              <ChipIcon size={22} />
+              <span className="text-2xl sm:text-3xl font-extrabold tabular gold-text">
+                {formatChips(user.chips)}
+              </span>
+            </div>
+          </div>
+        </section>
 
         {error && (
           <div
             role="alert"
-            className="rounded-2xl bg-rose-950/80 border border-rose-500/40 px-4 py-3 text-xs font-semibold text-rose-100"
+            className="rounded-2xl bg-ruby-700/25 border border-ruby-500/40 px-4 py-3 text-sm font-semibold text-ruby-400 animate-pop-in"
           >
             {error}
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Crear sala */}
-          <section className="rounded-3xl bg-[#0f172a] border border-slate-800 p-5 space-y-4">
-            <h2 className="font-bold text-base text-slate-100">Crear nueva mesa</h2>
-            <div className="space-y-2">
-              <span className="block text-xs font-semibold text-slate-300">
-                Ciegas (SB / BB)
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                {BLIND_PRESETS.map((preset, idx) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      soundFX.playClick();
-                      setSelectedPreset(idx);
-                    }}
-                    className={`py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
-                      selectedPreset === idx
-                        ? 'bg-emerald-600/25 border-emerald-400 text-emerald-200'
-                        : 'bg-[#090e1a] border-slate-700 text-slate-200 hover:bg-slate-800'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-5 sm:gap-6 items-start">
+          {/* Left column: create + join */}
+          <div className="space-y-5 sm:space-y-6">
+            <section className="vip-panel rounded-[28px] p-4 sm:p-6">
+              <SectionTitle>Abrir mesa privada</SectionTitle>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {STAKE_TIERS.map((t, idx) => {
+                  const active = idx === selectedTier;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playClick();
+                        setSelectedTier(idx);
+                      }}
+                      aria-pressed={active}
+                      className={`relative text-left rounded-2xl p-3.5 cursor-pointer transition-all overflow-hidden ${
+                        active
+                          ? 'bg-white/[0.06] ring-2 ring-gold-300 shadow-[0_10px_30px_-12px_rgba(217,173,69,0.6)]'
+                          : 'vip-inset hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span
+                        className="block w-8 h-8 rounded-full mb-2.5 shadow-lg border border-white/30"
+                        style={{ background: t.gradient }}
+                      />
+                      <span className="block font-display text-sm font-bold tracking-wider" style={{ color: t.accent }}>
+                        {t.name}
+                      </span>
+                      <span className="block text-xs text-stone-400 tabular mt-0.5">
+                        Ciegas {t.sb}/{t.bb}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </div>
 
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                soundFX.playClick();
-                const p = BLIND_PRESETS[selectedPreset];
-                onCreateLobby(p.sb, p.bb);
-              }}
-              className="w-full min-h-[46px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Crear sala y entrar</span>
-            </button>
-          </section>
-
-          {/* Unirse por código */}
-          <section className="rounded-3xl bg-[#0f172a] border border-slate-800 p-5 space-y-4">
-            <h2 className="font-bold text-base text-slate-100">Unirse con código</h2>
-            <form onSubmit={handleJoinCode} className="space-y-3">
-              <div>
-                <label
-                  htmlFor="join-code-input"
-                  className="block text-xs font-semibold text-slate-300 mb-1.5"
-                >
-                  Código de sala (ej. A8F2K)
-                </label>
-                <input
-                  id="join-code-input"
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) =>
-                    setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
-                  }
-                  placeholder="A8F2K"
-                  maxLength={5}
-                  className="w-full rounded-xl bg-[#090e1a] border border-slate-700 px-3.5 py-3 text-sm font-bold tracking-wider text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-                />
+              <div className="mt-4 flex items-center justify-between text-xs text-stone-400 px-1">
+                <span>Buy-in recomendado</span>
+                <span className="font-bold tabular text-gold-200">{formatChips(tier.bb * 100)}</span>
               </div>
-              <button
-                type="submit"
-                disabled={loading || !joinCode.trim()}
-                className="w-full min-h-[46px] rounded-2xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Entrar a la mesa</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-          </section>
-        </div>
 
-        {/* Lista de salas activas */}
-        <section className="rounded-3xl bg-[#0f172a] border border-slate-800 p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-base text-slate-100 flex items-center gap-2">
-              <Users className="w-4 h-4 text-emerald-400" />
-              <span>Salas activas</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                soundFX.playClick();
-                onRefresh();
-              }}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Actualizar</span>
-            </button>
-          </div>
+              {/* Tiempo por turno */}
+              <div className="mt-4 pt-4 border-t border-white/8 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-gold-300" />
+                    Tiempo por turno
+                  </span>
+                  <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFX.playClick();
+                        setTimerEnabled(true);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        timerEnabled ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      Con tiempo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFX.playClick();
+                        setTimerEnabled(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        !timerEnabled ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      Sin límite
+                    </button>
+                  </div>
+                </div>
 
-          {lobbies.length === 0 ? (
-            <div className="rounded-2xl bg-[#090e1a] border border-slate-800 py-8 px-4 text-center">
-              <p className="text-sm text-slate-300">No hay salas activas en este momento.</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Crea una mesa arriba y comparte el enlace de invitación.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {lobbies.map((lobby) => (
-                <div
-                  key={lobby.id}
-                  className="rounded-2xl bg-[#090e1a] border border-slate-800 p-3.5 flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-sm text-amber-300">{lobby.id}</span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-[10px] font-bold text-slate-200">
-                        {lobby.stage === 'WAITING' ? 'Abierta' : 'En juego'}
+                {timerEnabled && (
+                  <div className="flex items-center gap-1.5 animate-fade-in">
+                    {[15, 30, 45, 60].map((sec) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          soundFX.playClick();
+                          setTurnSeconds(sec);
+                        }}
+                        className={`flex-1 py-2 rounded-xl text-xs font-bold tabular cursor-pointer transition-colors ${
+                          turnSeconds === sec
+                            ? 'bg-gold-400/20 border border-gold-300/70 text-gold-100'
+                            : 'vip-inset text-stone-300 hover:border-gold-400/30'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                    <div className="relative w-20 shrink-0">
+                      <input
+                        type="number"
+                        min={5}
+                        max={300}
+                        aria-label="Segundos por turno"
+                        value={turnSeconds}
+                        onChange={(e) => setTurnSeconds(Number(e.target.value) || 5)}
+                        className="vip-input !py-1.5 !px-2.5 !pr-6 text-xs text-center font-bold tabular"
+                      />
+                      <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-stone-400 pointer-events-none">
+                        s
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300 mt-1">
-                      Ciegas {lobby.smallBlind}/{lobby.bigBlind} · {lobby.playerCount}/
-                      {lobby.maxPlayers} jugadores
-                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playClick();
-                      onJoinLobby(lobby.id);
-                    }}
-                    className="px-3.5 py-2 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Unirse
-                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  soundFX.playClick();
+                  const clampedSeconds = Math.min(300, Math.max(5, Math.round(turnSeconds || 30)));
+                  onCreateLobby(tier.sb, tier.bb, timerEnabled ? clampedSeconds : null);
+                }}
+                className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"
+              >
+                <Plus className="w-5 h-5" />
+                <span>Abrir mesa {tier.name}</span>
+              </button>
+            </section>
+
+            <section className="vip-panel rounded-[28px] p-4 sm:p-6">
+              <SectionTitle>Entrar con código</SectionTitle>
+              <form onSubmit={handleJoinCode} className="flex gap-2.5">
+                <div className="relative flex-1">
+                  <Hash className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gold-400/70 pointer-events-none" />
+                  <input
+                    id="join-code-input"
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    aria-label="Código de sala"
+                    value={joinCode}
+                    onChange={(e) =>
+                      setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                    }
+                    placeholder="A8F2K"
+                    maxLength={5}
+                    className="vip-input !pl-10 font-display font-bold !text-lg tracking-[0.35em] uppercase"
+                  />
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                <button
+                  type="submit"
+                  disabled={loading || !joinCode.trim()}
+                  aria-label="Entrar a la mesa"
+                  className="btn btn-onyx px-5 min-h-[52px]"
+                >
+                  <span className="hidden sm:inline">Entrar</span>
+                  <ArrowRight className="w-5 h-5 text-gold-300" />
+                </button>
+              </form>
+            </section>
+          </div>
+
+          {/* Right column: active tables */}
+          <section className="vip-panel rounded-[28px] p-4 sm:p-6">
+            <SectionTitle
+              right={
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playClick();
+                    onRefresh();
+                  }}
+                  className="btn btn-ghost px-3 py-2 text-xs rounded-xl"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Actualizar</span>
+                </button>
+              }
+            >
+              Mesas en vivo
+            </SectionTitle>
+
+            {lobbies.length === 0 ? (
+              <div className="rounded-2xl vip-inset py-12 px-6 text-center">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-gold-400/10 border border-gold-400/25 flex items-center justify-center text-gold-300 mb-3">
+                  <Spade className="w-6 h-6" />
+                </div>
+                <p className="text-sm font-semibold text-stone-200">No hay mesas abiertas ahora</p>
+                <p className="text-xs text-stone-400 mt-1.5 max-w-xs mx-auto">
+                  Abre una mesa privada y comparte el enlace de invitación con tus amigos.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2.5">
+                {lobbies.map((lobby) => {
+                  const t = tierForBlinds(lobby.bigBlind);
+                  const full = lobby.playerCount >= lobby.maxPlayers;
+                  const live = lobby.stage !== 'WAITING';
+                  return (
+                    <li
+                      key={lobby.id}
+                      className="rounded-2xl vip-inset p-3 sm:p-3.5 flex items-center gap-3 hover:border-gold-400/25 transition-colors"
+                    >
+                      <span
+                        className="w-11 h-11 rounded-full shrink-0 border border-white/25 shadow-lg flex items-center justify-center"
+                        style={{ background: t.gradient }}
+                      >
+                        <span className="w-7 h-7 rounded-full bg-ink-950/70 flex items-center justify-center text-[10px] font-bold tabular" style={{ color: t.accent }}>
+                          {formatChipsCompact(lobby.bigBlind)}
+                        </span>
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-display font-bold tracking-[0.2em] text-stone-50">{lobby.id}</span>
+                          <span
+                            className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider ${
+                              live ? 'bg-ruby-600/25 text-ruby-400' : 'bg-felt-500/20 text-felt-400'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${live ? 'bg-ruby-400 animate-pulse' : 'bg-felt-400'}`} />
+                            {live ? 'En juego' : 'Abierta'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5 mt-1.5 text-[11px] text-stone-400 flex-wrap">
+                          <span className="tabular" style={{ color: t.accent }}>
+                            {t.name} · {lobby.smallBlind}/{lobby.bigBlind}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Users className="w-3 h-3" />
+                            <span className="tabular">
+                              {lobby.playerCount}/{lobby.maxPlayers}
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-1 tabular text-stone-300">
+                            <Clock className="w-3 h-3 text-gold-300/80" />
+                            {lobby.turnTimerSeconds ? `${lobby.turnTimerSeconds}s` : 'Sin límite'}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 sm:hidden">
+                          <SeatDots count={lobby.playerCount} max={lobby.maxPlayers} />
+                        </div>
+                      </div>
+                      <div className="hidden sm:block">
+                        <SeatDots count={lobby.playerCount} max={lobby.maxPlayers} />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={full}
+                        onClick={() => {
+                          soundFX.playClick();
+                          onJoinLobby(lobby.id);
+                        }}
+                        className="btn btn-felt px-4 min-h-[44px] text-sm shrink-0"
+                      >
+                        {full ? 'Llena' : 'Sentarse'}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </main>
     </div>
   );
 };

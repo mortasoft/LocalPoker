@@ -69,7 +69,7 @@ export const FloatingReactions: React.FC<FloatingReactionsProps> = ({ socket }) 
             {item.emoji}
           </span>
           <span
-            className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-white/25 text-white whitespace-nowrap max-w-[96px] overflow-hidden text-ellipsis shadow"
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-gold-300/40 text-white whitespace-nowrap max-w-[96px] overflow-hidden text-ellipsis shadow-lg"
             style={{ backgroundColor: item.avatarColor || '#10b981' }}
           >
             {item.username}

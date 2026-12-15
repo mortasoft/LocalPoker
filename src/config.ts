@@ -22,7 +22,7 @@ if (!jwtSecret) {
   if (nodeEnv === 'production') {
     throw new Error('JWT_SECRET debe estar definido en producción.');
   }
-  jwtSecret = 'dev-only-localpoker-secret';
+  jwtSecret = 'dev-only-mortapoker-secret';
   if (nodeEnv !== 'test') {
     console.warn(
       '⚠️ JWT_SECRET no está definido; usando secreto de desarrollo temporal.'
@@ -37,4 +37,5 @@ export const config = {
   corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
   databaseUrl: process.env.DATABASE_URL || 'file:./dev.db',
   trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
+  adminPassword: process.env.ADMIN_PASSWORD?.trim() || '',
 };

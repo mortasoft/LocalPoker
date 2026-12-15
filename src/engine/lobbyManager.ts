@@ -3,11 +3,16 @@ import { Table } from './Table';
 class LobbyManager {
   private lobbies: Map<string, Table> = new Map();
 
-  createLobby(id: string, smallBlind: number = 10, bigBlind: number = 20): Table {
+  createLobby(
+    id: string,
+    smallBlind: number = 10,
+    bigBlind: number = 20,
+    turnDurationMs: number | null = 30_000
+  ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
     }
-    const table = new Table(id, smallBlind, bigBlind);
+    const table = new Table(id, smallBlind, bigBlind, turnDurationMs);
     this.lobbies.set(id, table);
     return table;
   }
@@ -23,6 +28,7 @@ class LobbyManager {
       maxPlayers: 8, // Límite estándar por mesa
       smallBlind: table.smallBlindAmount,
       bigBlind: table.bigBlindAmount,
+      turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
       stage: table.stage,
     }));
   }

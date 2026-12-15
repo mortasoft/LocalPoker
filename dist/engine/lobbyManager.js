@@ -4,11 +4,11 @@ exports.lobbyManager = void 0;
 const Table_1 = require("./Table");
 class LobbyManager {
     lobbies = new Map();
-    createLobby(id, smallBlind = 10, bigBlind = 20) {
+    createLobby(id, smallBlind = 10, bigBlind = 20, turnDurationMs = 30_000) {
         if (this.lobbies.has(id)) {
             throw new Error(`El lobby con ID ${id} ya existe.`);
         }
-        const table = new Table_1.Table(id, smallBlind, bigBlind);
+        const table = new Table_1.Table(id, smallBlind, bigBlind, turnDurationMs);
         this.lobbies.set(id, table);
         return table;
     }
@@ -22,6 +22,7 @@ class LobbyManager {
             maxPlayers: 8, // Límite estándar por mesa
             smallBlind: table.smallBlindAmount,
             bigBlind: table.bigBlindAmount,
+            turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
             stage: table.stage,
         }));
     }

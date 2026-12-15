@@ -1,4 +1,4 @@
-# 🃏 LocalPoker - API, WebSockets & Frontend React + Phaser 3 (Texas Hold'em)
+# 🃏 MortaPoker - API, WebSockets & Frontend React + Phaser 3 (Texas Hold'em)
 
 Aplicación completa de Poker multijugador en tiempo real. Utiliza **Node.js**, **TypeScript**, **Express**, **Socket.io** y **SQLite** (a través de **Prisma**) en el backend, junto con un frontend responsivo en **React + Vite + Tailwind + Phaser 3** (`client/`) compatible con teléfonos (portrait), tablets y escritorio (landscape).
 
@@ -79,6 +79,23 @@ Crea una cuenta con 10,000 fichas iniciales de forma gratuita.
 #### 3. Obtener Datos del Perfil (`GET /api/auth/me`)
 *   **Headers:** `Authorization: Bearer JWT_TOKEN_AQUÍ`
 *   **Respuesta (200):** Devuelve el ID, username y la cantidad actual de fichas del jugador.
+
+---
+
+### Administración (`ADMIN_PASSWORD`)
+Si configuras `ADMIN_PASSWORD` en `.env`, quedan habilitados los endpoints de administración protegidos con header `x-admin-password`:
+
+*   **Listar usuarios (`GET /api/admin/users`)**:
+    ```bash
+    curl -H "x-admin-password: TU_ADMIN_PASSWORD" http://localhost:5090/api/admin/users
+    ```
+*   **Restablecer contraseña (`POST /api/admin/users/reset-password`)**:
+    ```bash
+    curl -X POST http://localhost:5090/api/admin/users/reset-password \
+      -H "Content-Type: application/json" \
+      -H "x-admin-password: TU_ADMIN_PASSWORD" \
+      -d '{"username":"Alice_1","newPassword":"nueva_clave_segura"}'
+    ```
 
 ---
 
@@ -258,7 +275,7 @@ El proyecto está completamente preparado para ejecutarse dentro de un contenedo
     ```bash
     cp .env.example .env
     ```
-2.  **Construir y levantar el contenedor** (`localpoker`):
+2.  **Construir y levantar el contenedor** (`mortapoker`):
     ```bash
     docker compose up -d --build
     ```
@@ -266,7 +283,7 @@ El proyecto está completamente preparado para ejecutarse dentro de un contenedo
     Accede a `http://localhost:5090` (sirve el frontend React + Phaser 3 junto con la API REST y WebSockets).
 4.  **Ver logs del servidor en tiempo real**:
     ```bash
-    docker compose logs -f localpoker
+    docker compose logs -f mortapoker
     ```
 5.  **Detener el servidor**:
     ```bash
@@ -286,5 +303,5 @@ El archivo `docker-compose.prod.yml` expone el servicio en el puerto interno `50
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
 ```
-En Nginx Proxy Manager, apunta al host `localpoker` puerto `5090` y activa **Websockets Support**.
+En Nginx Proxy Manager, apunta al host `mortapoker` puerto `5090` y activa **Websockets Support**.
 

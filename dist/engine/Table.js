@@ -27,11 +27,12 @@ class Table {
     cannotRaiseSet = new Set();
     // Showdown result details to send to client
     showdownResults = null;
-    constructor(id, smallBlind = 10, bigBlind = 20) {
+    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = 30_000) {
         this.id = id;
         this.deck = new Deck_1.Deck();
         this.smallBlindAmount = smallBlind;
         this.bigBlindAmount = bigBlind;
+        this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
     }
     addPlayer(player) {
         if (this.players.find((p) => p.id === player.id)) {

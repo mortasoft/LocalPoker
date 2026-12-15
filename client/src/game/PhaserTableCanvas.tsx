@@ -8,53 +8,75 @@ interface PhaserTableCanvasProps {
   myUserId: string;
 }
 
-export const PhaserTableCanvas: React.FC<PhaserTableCanvasProps> = ({
-  tableState,
-  myUserId,
-}) => {
+/**
+ * Hosts the Phaser table. The canvas is rendered at device-pixel resolution
+ * (zoom = 1/dpr) so cards and text stay sharp on retina phones and tablets.
+ */
+export const PhaserTableCanvas: React.FC<PhaserTableCanvasProps> = ({ tableState, myUserId }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<PokerTableScene | null>(null);
-  const gameRef = useRef<Phaser.Game | null>(null);
+  const stateRef = useRef({ tableState, myUserId });
+  stateRef.current = { tableState, myUserId };
 
   useEffect(() => {
     const parent = containerRef.current;
     if (!parent) return;
 
-    const scene = new PokerTableScene();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const cssW = Math.max(1, parent.clientWidth || 360);
+    const cssH = Math.max(1, parent.clientHeight || 560);
+
+    const scene = new PokerTableScene(dpr);
     sceneRef.current = scene;
 
     const game = new Phaser.Game({
       type: Phaser.AUTO,
       parent,
-      width: parent.clientWidth || 800,
-      height: parent.clientHeight || 500,
+      width: Math.round(cssW * dpr),
+      height: Math.round(cssH * dpr),
       transparent: true,
       antialias: true,
+      banner: false,
       scale: {
-        mode: Phaser.Scale.RESIZE,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
+        mode: Phaser.Scale.NONE,
+        zoom: 1 / dpr,
       },
+      input: { touch: false, mouse: false, keyboard: false },
       scene: [scene],
     });
-    gameRef.current = game;
+
+    game.events.once(Phaser.Core.Events.READY, () => {
+      const { tableState: ts, myUserId: uid } = stateRef.current;
+      scene.syncState(ts, uid);
+    });
+
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const w = Math.max(1, parent.clientWidth);
+        const h = Math.max(1, parent.clientHeight);
+        game.scale.resize(Math.round(w * dpr), Math.round(h * dpr));
+      });
+    });
+    ro.observe(parent);
 
     return () => {
+      ro.disconnect();
+      cancelAnimationFrame(frame);
       sceneRef.current = null;
-      gameRef.current = null;
       game.destroy(true);
     };
   }, []);
 
   useEffect(() => {
-    if (sceneRef.current) {
-      sceneRef.current.syncState(tableState, myUserId);
-    }
+    sceneRef.current?.syncState(tableState, myUserId);
   }, [tableState, myUserId]);
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full relative select-none touch-none"
+      className="absolute inset-0 select-none touch-none overflow-hidden [&>canvas]:block"
       aria-label="Mesa de Texas Hold'em"
     />
   );

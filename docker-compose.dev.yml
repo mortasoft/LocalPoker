@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    container_name: localpoker-dev-server
+    container_name: mortapoker-dev-server
     init: true
     ports:
       - "${APP_PORT:-5090}:5090"
@@ -11,8 +11,9 @@ services:
       NODE_ENV: development
       PORT: 5090
       DATABASE_URL: file:/usr/src/app/data/poker-dev.db
-      JWT_SECRET: ${JWT_SECRET:-dev-docker-localpoker-secret}
+      JWT_SECRET: ${JWT_SECRET:-dev-docker-mortapoker-secret}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       CHOKIDAR_USEPOLLING: "true"
     volumes:
       - ./src:/usr/src/app/src
@@ -25,7 +26,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    container_name: localpoker-dev-client
+    container_name: mortapoker-dev-client
     init: true
     depends_on:
       - server
