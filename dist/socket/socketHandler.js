@@ -32,13 +32,22 @@ function sanitizeIcon(icon, fallback = '') {
 function setupSocketIO(io, options = {}) {
     const showdownResetMs = options.showdownResetMs ?? 12000;
     const turnDurationMs = options.turnDurationMs ?? 30000;
+    const disconnectGraceMs = options.disconnectGraceMs ?? 15000;
     // Encapsulated state per Socket.IO server instance
     const socketData = new Map();
     const userLobbyMap = new Map();
     const resetTimers = new Map();
     const turnTimers = new Map();
+    const disconnectTimers = new Map();
     const chatTimestamps = new Map();
     const reactionTimestamps = new Map();
+    function clearDisconnectTimer(userId) {
+        const existing = disconnectTimers.get(userId);
+        if (existing) {
+            clearTimeout(existing);
+            disconnectTimers.delete(userId);
+        }
+    }
     function clearResetTimer(lobbyId) {
         const existing = resetTimers.get(lobbyId);
         if (existing) {
@@ -68,7 +77,7 @@ function setupSocketIO(io, options = {}) {
             table.stage !== 'SHOWDOWN' &&
             table.currentTurn !== -1) {
             const currentPlayer = table.players[table.currentTurn];
-            if (!currentPlayer || currentPlayer.isActive) {
+            if (!currentPlayer || currentPlayer.isActive || disconnectTimers.has(currentPlayer.id)) {
                 break;
             }
             const canCheck = currentPlayer.currentBet === table.currentHighestBet;
@@ -214,6 +223,7 @@ function setupSocketIO(io, options = {}) {
                 }
                 let player = table.getPlayer(user.id);
                 if (player) {
+                    clearDisconnectTimer(user.id);
                     player.isActive = true;
                     player.avatarColor = requestedColor;
                     player.avatarIcon = requestedIcon;
@@ -355,6 +365,7 @@ function setupSocketIO(io, options = {}) {
             const metadata = socketData.get(socket.id);
             if (!metadata || !metadata.lobbyId)
                 return;
+            clearDisconnectTimer(metadata.userId);
             const lobbyId = metadata.lobbyId;
             const table = lobbyManager_1.lobbyManager.getLobby(lobbyId);
             if (table) {
@@ -444,24 +455,15 @@ function setupSocketIO(io, options = {}) {
                 timestamp: now,
             });
         });
-        socket.on('disconnect', async () => {
-            console.log(`Cliente desconectado: ${user.username} (Socket: ${socket.id})`);
-            const metadata = socketData.get(socket.id);
-            socketData.delete(socket.id);
-            if (!metadata || !metadata.lobbyId)
-                return;
-            // Ignore disconnect from an old socket replaced by reconnection
-            const currentSession = userLobbyMap.get(metadata.userId);
-            if (currentSession && currentSession.socketId !== socket.id) {
-                return;
-            }
-            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+        async function finalizeDisconnect(userId, lobbyId) {
+            disconnectTimers.delete(userId);
+            const table = lobbyManager_1.lobbyManager.getLobby(lobbyId);
             if (!table) {
-                userLobbyMap.delete(metadata.userId);
+                userLobbyMap.delete(userId);
                 return;
             }
-            const player = table.getPlayer(metadata.userId);
-            if (!player)
+            const player = table.getPlayer(userId);
+            if (!player || player.isActive)
                 return;
             if (table.stage === 'WAITING') {
                 table.removePlayer(player.id);
@@ -471,14 +473,7 @@ function setupSocketIO(io, options = {}) {
                     broadcastTableState(io, table, socketData);
                 }
             }
-            else if (table.stage === 'SHOWDOWN') {
-                player.isActive = false;
-                console.log(`Jugador ${player.username} marcado como Inactivo en Showdown.`);
-                broadcastTableState(io, table, socketData);
-            }
-            else {
-                player.isActive = false;
-                console.log(`Jugador ${player.username} marcado como Inactivo.`);
+            else if (table.stage !== 'SHOWDOWN') {
                 try {
                     processInactiveTurns(table);
                     await handlePostActionState(table);
@@ -487,6 +482,43 @@ function setupSocketIO(io, options = {}) {
                     console.error('Error al auto-accionar jugador desconectado:', err);
                 }
             }
+        }
+        socket.on('disconnect', async () => {
+            console.log(`Cliente desconectado: ${user.username} (Socket: ${socket.id})`);
+            const metadata = socketData.get(socket.id);
+            socketData.delete(socket.id);
+            if (!metadata || !metadata.lobbyId)
+                return;
+            const lobbyId = metadata.lobbyId;
+            // Ignore disconnect from an old socket replaced by reconnection
+            const currentSession = userLobbyMap.get(metadata.userId);
+            if (currentSession && currentSession.socketId !== socket.id) {
+                return;
+            }
+            const table = lobbyManager_1.lobbyManager.getLobby(lobbyId);
+            if (!table) {
+                userLobbyMap.delete(metadata.userId);
+                return;
+            }
+            const player = table.getPlayer(metadata.userId);
+            if (!player)
+                return;
+            player.isActive = false;
+            console.log(`Jugador ${player.username} marcado como Inactivo.`);
+            if (table.stage === 'SHOWDOWN') {
+                broadcastTableState(io, table, socketData);
+                return;
+            }
+            if (disconnectGraceMs <= 0) {
+                await finalizeDisconnect(metadata.userId, lobbyId);
+                return;
+            }
+            broadcastTableState(io, table, socketData);
+            clearDisconnectTimer(metadata.userId);
+            const timer = setTimeout(() => {
+                void finalizeDisconnect(metadata.userId, lobbyId);
+            }, disconnectGraceMs);
+            disconnectTimers.set(metadata.userId, timer);
         });
     });
 }

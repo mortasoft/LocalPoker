@@ -4,12 +4,14 @@ import {
   createLobby,
   getMe,
   getSavedAvatar,
+  getStoredActiveLobby,
   getStoredToken,
   guestLogin,
   listLobbies,
   login,
   register,
   saveAvatarPrefs,
+  saveStoredActiveLobby,
   saveStoredToken,
 } from './api';
 import { connectPokerSocket, disconnectPokerSocket } from './socket';
@@ -20,9 +22,11 @@ import { GameRoomScreen } from './components/GameRoomScreen';
 import { soundFX } from './utils/sound';
 import { loungeMusic } from './utils/music';
 
-function readInviteRoomFromUrl(): string {
+function readInitialTargetRoom(): string {
   const params = new URLSearchParams(window.location.search);
-  return (params.get('room') || '').trim().toUpperCase();
+  const fromUrl = (params.get('room') || '').trim().toUpperCase();
+  if (fromUrl) return fromUrl;
+  return (getStoredActiveLobby() || '').trim().toUpperCase();
 }
 
 export const App: React.FC = () => {
@@ -30,9 +34,10 @@ export const App: React.FC = () => {
 
   const [token, setToken] = useState<string | null>(() => getStoredToken());
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [restoringSession, setRestoringSession] = useState<boolean>(() => Boolean(getStoredToken()));
   const [avatarColor, setAvatarColor] = useState(savedAvatar.color);
   const [avatarIcon, setAvatarIcon] = useState(savedAvatar.icon);
-  const [inviteRoom, setInviteRoom] = useState<string>(() => readInviteRoomFromUrl());
+  const [pendingRoom, setPendingRoom] = useState<string>(() => readInitialTargetRoom());
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,8 +69,12 @@ export const App: React.FC = () => {
 
   // Restore session on mount
   useEffect(() => {
-    if (!token || user) return;
+    if (!token || user) {
+      setRestoringSession(false);
+      return;
+    }
     let cancelled = false;
+    setRestoringSession(true);
     setLoading(true);
     getMe(token)
       .then((me) => {
@@ -78,10 +87,14 @@ export const App: React.FC = () => {
       .catch(() => {
         if (cancelled) return;
         saveStoredToken(null);
+        saveStoredActiveLobby(null);
         setToken(null);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setRestoringSession(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -90,10 +103,13 @@ export const App: React.FC = () => {
 
   const joinRoomBySocket = useCallback(
     (authToken: string, lobbyId: string) => {
+      const normalizedLobbyId = lobbyId.trim().toUpperCase();
       setError(null);
       setMessages([]);
       setTableState(null);
-      setActiveLobbyId(lobbyId);
+      setActiveLobbyId(normalizedLobbyId);
+      saveStoredActiveLobby(normalizedLobbyId);
+      window.history.replaceState({}, '', `/?room=${encodeURIComponent(normalizedLobbyId)}`);
 
       const sock = connectPokerSocket(authToken);
       setSocket(sock);
@@ -101,7 +117,7 @@ export const App: React.FC = () => {
       sock.on('connect', () => {
         setConnected(true);
         sock.emit('join_lobby', {
-          lobbyId,
+          lobbyId: normalizedLobbyId,
           avatarColor,
           avatarIcon,
         });
@@ -119,6 +135,15 @@ export const App: React.FC = () => {
       sock.on('error_message', (msg: string) => {
         soundFX.playError();
         setError(msg);
+        if (msg === 'La sala no existe.' || msg === 'La sala está llena.') {
+          saveStoredActiveLobby(null);
+          window.history.replaceState({}, '', window.location.pathname);
+          disconnectPokerSocket();
+          setSocket(null);
+          setConnected(false);
+          setActiveLobbyId(null);
+          setTableState(null);
+        }
       });
 
       sock.on('table_update', (state: TableState) => {
@@ -132,15 +157,14 @@ export const App: React.FC = () => {
     [avatarColor, avatarIcon]
   );
 
-  // Auto-join invited room once authenticated
+  // Auto-join invited/persisted room once authenticated
   useEffect(() => {
-    if (token && user && inviteRoom && !activeLobbyId) {
-      const target = inviteRoom;
-      setInviteRoom('');
-      window.history.replaceState({}, '', window.location.pathname);
+    if (token && user && pendingRoom && !activeLobbyId) {
+      const target = pendingRoom;
+      setPendingRoom('');
       joinRoomBySocket(token, target);
     }
-  }, [token, user, inviteRoom, activeLobbyId, joinRoomBySocket]);
+  }, [token, user, pendingRoom, activeLobbyId, joinRoomBySocket]);
 
   // Cleanup socket on unmount
   useEffect(() => {
@@ -220,6 +244,8 @@ export const App: React.FC = () => {
       socket.emit('leave_lobby');
       disconnectPokerSocket();
     }
+    saveStoredActiveLobby(null);
+    window.history.replaceState({}, '', window.location.pathname);
     setSocket(null);
     setConnected(false);
     setActiveLobbyId(null);
@@ -257,10 +283,18 @@ export const App: React.FC = () => {
     setSfxMuted(next);
   };
 
+  if (restoringSession) {
+    return (
+      <div className="min-h-[100dvh] w-full flex items-center justify-center bg-[#060b10] text-slate-200 text-sm font-semibold">
+        Reconectando sesión…
+      </div>
+    );
+  }
+
   if (!token || !user) {
     return (
       <HomeScreen
-        inviteRoomCode={inviteRoom}
+        inviteRoomCode={pendingRoom}
         loading={loading}
         error={error}
         avatarColor={avatarColor}
@@ -272,7 +306,8 @@ export const App: React.FC = () => {
           saveAvatarPrefs(color, icon);
         }}
         onDismissInvite={() => {
-          setInviteRoom('');
+          setPendingRoom('');
+          saveStoredActiveLobby(null);
           window.history.replaceState({}, '', window.location.pathname);
         }}
         onGuestEnter={handleGuestEnter}

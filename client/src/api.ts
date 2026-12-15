@@ -1,6 +1,7 @@
 import { AuthUser, LobbySummary } from './types';
 
 const TOKEN_KEY = 'localpoker_token';
+const ACTIVE_LOBBY_KEY = 'localpoker_active_lobby';
 const AVATAR_COLOR_KEY = 'localpoker_avatar_color';
 const AVATAR_ICON_KEY = 'localpoker_avatar_icon';
 const NICKNAME_KEY = 'localpoker_nickname';
@@ -14,6 +15,18 @@ export function saveStoredToken(token: string | null): void {
     localStorage.setItem(TOKEN_KEY, token);
   } else {
     localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getStoredActiveLobby(): string | null {
+  return sessionStorage.getItem(ACTIVE_LOBBY_KEY);
+}
+
+export function saveStoredActiveLobby(lobbyId: string | null): void {
+  if (lobbyId) {
+    sessionStorage.setItem(ACTIVE_LOBBY_KEY, lobbyId);
+  } else {
+    sessionStorage.removeItem(ACTIVE_LOBBY_KEY);
   }
 }
 

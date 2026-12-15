@@ -224,7 +224,7 @@ describe('REST API & Socket.io Integration', () => {
     baseUrl = `http://127.0.0.1:${addr.port}`;
 
     mockIo = new MockServer();
-    setupSocketIO(mockIo as any, { showdownResetMs: 50 });
+    setupSocketIO(mockIo as any, { showdownResetMs: 50, disconnectGraceMs: 0 });
   });
 
   after(async () => {
@@ -583,5 +583,83 @@ describe('REST API & Socket.io Integration', () => {
     assert.equal(lobbyManager.getLobby('PK-FEAT1'), undefined);
     s1.disconnect();
     s2.disconnect();
+  });
+
+  it('preserva sala y partida al recargar dentro del período de gracia y limpia al expirar', async () => {
+    const g1Res = await fetch(`${baseUrl}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ReloadA' }),
+    });
+    const g1 = (await g1Res.json()) as any;
+
+    const g2Res = await fetch(`${baseUrl}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'ReloadB' }),
+    });
+    const g2 = (await g2Res.json()) as any;
+
+    const graceIo = new MockServer();
+    setupSocketIO(graceIo as any, {
+      showdownResetMs: 50,
+      turnDurationMs: 5000,
+      disconnectGraceMs: 120,
+    });
+
+    const lobby = lobbyManager.createLobby('PK-RELOAD', 10, 20);
+    let s1 = await graceIo.connectClient('rel-1a', g1.token);
+    await s1.trigger('join_lobby', 'PK-RELOAD');
+
+    // 1) Recargar estando solo en WAITING: desconecta y reconecta antes de 120ms -> no borra la sala
+    await s1.trigger('disconnect');
+    s1.disconnect();
+    assert.ok(lobbyManager.getLobby('PK-RELOAD'));
+    assert.equal(lobby.players.length, 1);
+
+    await new Promise((r) => setTimeout(r, 40));
+    s1 = await graceIo.connectClient('rel-1b', g1.token);
+    await s1.trigger('join_lobby', 'PK-RELOAD');
+    assert.equal(lobby.getPlayer(g1.user.id)?.isActive, true);
+
+    // 2) Iniciar mano y recargar en su turno -> no auto-foldea, conserva cartas y turno
+    const s2 = await graceIo.connectClient('rel-2', g2.token);
+    await s2.trigger('join_lobby', 'PK-RELOAD');
+    await s1.trigger('player_ready');
+    await s2.trigger('player_ready');
+    assert.equal(lobby.stage, 'PRE_FLOP');
+
+    const turnId = lobby.players[lobby.currentTurn].id;
+    const isG1Turn = turnId === g1.user.id;
+    const turnSock = isG1Turn ? s1 : s2;
+    const turnToken = isG1Turn ? g1.token : g2.token;
+    const savedCards = lobby.getPlayer(turnId)!.cards.map((c: any) => c.toShortString());
+
+    await turnSock.trigger('disconnect');
+    turnSock.disconnect();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(lobby.stage, 'PRE_FLOP');
+
+    const reconnectedSock = await graceIo.connectClient('rel-reconn', turnToken);
+    await reconnectedSock.trigger('join_lobby', 'PK-RELOAD');
+    assert.equal(lobby.stage, 'PRE_FLOP');
+    assert.equal(lobby.players[lobby.currentTurn].id, turnId);
+    assert.deepEqual(
+      lobby.getPlayer(turnId)!.cards.map((c: any) => c.toShortString()),
+      savedCards
+    );
+
+    // 3) Si no reconecta tras expirar la gracia (>120ms), sí se auto-foldea
+    await reconnectedSock.trigger('disconnect');
+    reconnectedSock.disconnect();
+    await new Promise((r) => setTimeout(r, 170));
+    assert.equal(lobby.stage, 'SHOWDOWN');
+
+    // Esperar reset y limpiar el jugador restante
+    await new Promise((r) => setTimeout(r, 90));
+    const staySock = isG1Turn ? s2 : s1;
+    await staySock.trigger('leave_lobby');
+    staySock.disconnect();
+    assert.equal(lobbyManager.getLobby('PK-RELOAD'), undefined);
   });
 });
