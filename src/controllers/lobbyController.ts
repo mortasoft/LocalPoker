@@ -6,7 +6,10 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 const MAX_BLIND_AMOUNT = 1_000_000;
 const MIN_TURN_SECONDS = 5;
 const MAX_TURN_SECONDS = 300;
-const DEFAULT_TURN_SECONDS = 30;
+const DEFAULT_TURN_SECONDS: number | null = null;
+const DEFAULT_STARTING_CHIPS = 10_000;
+const MIN_STARTING_CHIPS = 100;
+const MAX_STARTING_CHIPS = 10_000_000;
 const ROOM_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 function parseTurnTimerSeconds(value: unknown): { ok: true; seconds: number | null } | { ok: false } {
@@ -36,9 +39,9 @@ function parseTurnTimerSeconds(value: unknown): { ok: true; seconds: number | nu
   return { ok: false };
 }
 
-function parseStrictPositiveInt(value: unknown): number | null {
+function parseStrictPositiveInt(value: unknown, max = MAX_BLIND_AMOUNT): number | null {
   if (typeof value === 'number') {
-    if (!Number.isInteger(value) || value <= 0 || value > MAX_BLIND_AMOUNT) {
+    if (!Number.isInteger(value) || value <= 0 || value > max) {
       return null;
     }
     return value;
@@ -49,7 +52,7 @@ function parseStrictPositiveInt(value: unknown): number | null {
       return null;
     }
     const parsed = Number(trimmed);
-    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_BLIND_AMOUNT) {
+    if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > max) {
       return null;
     }
     return parsed;
@@ -76,7 +79,8 @@ export function listLobbies(req: AuthenticatedRequest, res: Response): void {
 }
 
 export function createLobby(req: AuthenticatedRequest, res: Response): void {
-  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability } = req.body ?? {};
+  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips } =
+    req.body ?? {};
 
   const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
   const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
@@ -138,6 +142,19 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
     parsedShowWinProb = showWinProbability;
   }
 
+  const minChips = Math.max(MIN_STARTING_CHIPS, bb);
+  let parsedStartingChips = Math.max(DEFAULT_STARTING_CHIPS, bb);
+  if (startingChips !== undefined && startingChips !== null && startingChips !== '') {
+    const parsed = parseStrictPositiveInt(startingChips, MAX_STARTING_CHIPS);
+    if (parsed === null || parsed < minChips) {
+      res.status(400).json({
+        error: `El saldo inicial debe ser un entero entre ${minChips} y ${MAX_STARTING_CHIPS}.`,
+      });
+      return;
+    }
+    parsedStartingChips = parsed;
+  }
+
   const roomCode = generateUniqueRoomCode();
   if (!roomCode) {
     res.status(503).json({
@@ -149,13 +166,21 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
   const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
 
   try {
-    const table = lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb);
+    const table = lobbyManager.createLobby(
+      roomCode,
+      sb,
+      bb,
+      turnDurationMs,
+      parsedShowWinProb,
+      parsedStartingChips
+    );
     res.status(201).json({
       message: 'Sala creada con éxito.',
       lobby: {
         id: table.id,
         smallBlind: table.smallBlindAmount,
         bigBlind: table.bigBlindAmount,
+        startingChips: table.startingChips,
         turnTimerSeconds: parsedTimer.seconds,
         showWinProbability: table.showWinProbability,
         playerCount: 0,

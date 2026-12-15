@@ -7,13 +7,21 @@ class LobbyManager {
     id: string,
     smallBlind: number = 10,
     bigBlind: number = 20,
-    turnDurationMs: number | null = 30_000,
-    showWinProbability: boolean = true
+    turnDurationMs: number | null = null,
+    showWinProbability: boolean = true,
+    startingChips: number = 10_000
   ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
     }
-    const table = new Table(id, smallBlind, bigBlind, turnDurationMs, showWinProbability);
+    const table = new Table(
+      id,
+      smallBlind,
+      bigBlind,
+      turnDurationMs,
+      showWinProbability,
+      startingChips
+    );
     this.lobbies.set(id, table);
     return table;
   }
@@ -29,6 +37,7 @@ class LobbyManager {
       maxPlayers: 8, // Límite estándar por mesa
       smallBlind: table.smallBlindAmount,
       bigBlind: table.bigBlindAmount,
+      startingChips: table.startingChips,
       turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
       showWinProbability: table.showWinProbability,
       stage: table.stage,

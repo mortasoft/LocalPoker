@@ -587,7 +587,7 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                           className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}
                         >
                           <Coins className="w-4 h-4 text-gold-300" />
-                          Recargar 10,000
+                          Recargar {formatChips(tableState?.startingChips ?? 10000)}
                         </button>
                       )}
                       <button

@@ -251,13 +251,21 @@ export const App: React.FC = () => {
     sb: number,
     bb: number,
     turnTimerSeconds: number | null,
-    showWinProbability: boolean
+    showWinProbability: boolean,
+    startingChips: number
   ) => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await createLobby(token, sb, bb, turnTimerSeconds, showWinProbability);
+      const res = await createLobby(
+        token,
+        sb,
+        bb,
+        turnTimerSeconds,
+        showWinProbability,
+        startingChips
+      );
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {
       soundFX.playError();

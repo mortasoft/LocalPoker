@@ -35,10 +35,11 @@ export class Table {
   public smallBlindAmount: number;
   public bigBlindAmount: number;
   public showWinProbability: boolean;
+  public startingChips: number;
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
   public turnDeadline: number | null = null;
-  public turnDurationMs: number = 30_000;
+  public turnDurationMs: number = 0;
   public eventSeq: number = 0;
   public lastEvent: {
     seq: number;
@@ -72,14 +73,16 @@ export class Table {
     public id: string,
     smallBlind = 10,
     bigBlind = 20,
-    turnDurationMs: number | null = 30_000,
-    showWinProbability = true
+    turnDurationMs: number | null = null,
+    showWinProbability = true,
+    startingChips = 10_000
   ) {
     this.deck = new Deck();
     this.smallBlindAmount = smallBlind;
     this.bigBlindAmount = bigBlind;
     this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
     this.showWinProbability = showWinProbability;
+    this.startingChips = startingChips > 0 ? Math.floor(startingChips) : 10_000;
   }
 
   addPlayer(player: Player): void {

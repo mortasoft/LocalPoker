@@ -105,8 +105,9 @@ export async function createLobby(
   token: string,
   smallBlind: number,
   bigBlind: number,
-  turnTimerSeconds: number | null = 30,
-  showWinProbability: boolean = true
+  turnTimerSeconds: number | null = null,
+  showWinProbability: boolean = true,
+  startingChips: number = 10000
 ): Promise<{ lobby: LobbySummary }> {
   return requestJson<{ lobby: LobbySummary }>('/api/lobbies', {
     method: 'POST',
@@ -114,6 +115,12 @@ export async function createLobby(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ smallBlind, bigBlind, turnTimerSeconds, showWinProbability }),
+    body: JSON.stringify({
+      smallBlind,
+      bigBlind,
+      turnTimerSeconds,
+      showWinProbability,
+      startingChips,
+    }),
   });
 }

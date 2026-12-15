@@ -325,16 +325,41 @@ describe('REST API & Socket.io Integration', () => {
     });
     assert.equal(badOrder.status, 400);
 
+    // Sala por defecto (Sin límite de tiempo y saldo inicial 10000)
+    const defaultRes = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20 }),
+    });
+    assert.equal(defaultRes.status, 201);
+    const defaultCreated = (await defaultRes.json()) as any;
+    assert.equal(defaultCreated.lobby.turnTimerSeconds, null);
+    assert.equal(defaultCreated.lobby.startingChips, 10000);
+
+    // Validación de startingChips
+    const badChipsLow = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, startingChips: 50 }),
+    });
+    assert.equal(badChipsLow.status, 400);
+
     // Sala válida
     const ok = await fetch(`${baseUrl}/api/lobbies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ smallBlind: 25, bigBlind: 50, turnTimerSeconds: 45 }),
+      body: JSON.stringify({
+        smallBlind: 25,
+        bigBlind: 50,
+        turnTimerSeconds: 45,
+        startingChips: 2500,
+      }),
     });
     assert.equal(ok.status, 201);
     const created = (await ok.json()) as any;
     assert.match(created.lobby.id, /^[A-Z0-9]{5}$/);
     assert.equal(created.lobby.turnTimerSeconds, 45);
+    assert.equal(created.lobby.startingChips, 2500);
 
     // Sala sin límite de tiempo y validaciones de turnTimerSeconds
     const badTimerLow = await fetch(`${baseUrl}/api/lobbies`, {
@@ -383,6 +408,7 @@ describe('REST API & Socket.io Integration', () => {
         (l) =>
           l.id === created.lobby.id &&
           l.turnTimerSeconds === 45 &&
+          l.startingChips === 2500 &&
           l.showWinProbability === true
       )
     );
@@ -395,6 +421,7 @@ describe('REST API & Socket.io Integration', () => {
       )
     );
 
+    lobbyManager.deleteLobby(defaultCreated.lobby.id);
     lobbyManager.deleteLobby(created.lobby.id);
     lobbyManager.deleteLobby(noTimerCreated.lobby.id);
   });
@@ -599,7 +626,7 @@ describe('REST API & Socket.io Integration', () => {
     const timerIo = new MockServer();
     setupSocketIO(timerIo as any, { showdownResetMs: 120, turnDurationMs: 70 });
 
-    const lobby = lobbyManager.createLobby('PK-FEAT1', 10, 20);
+    const lobby = lobbyManager.createLobby('PK-FEAT1', 10, 20, 30_000, true, 2500);
     const s1 = await timerIo.connectClient('feat-1', g1.token);
     const s2 = await timerIo.connectClient('feat-2', g2.token);
 
@@ -613,6 +640,7 @@ describe('REST API & Socket.io Integration', () => {
     const p1 = lobby.getPlayer(g1.user.id)!;
     assert.equal(p1.avatarColor, '#eab308');
     assert.equal(p1.avatarIcon, '👑');
+    assert.equal(p1.chips, 2500);
 
     // Reacciones: válida se emite, inválida se ignora
     await s1.trigger('table_reaction', '🔥');
@@ -631,10 +659,10 @@ describe('REST API & Socket.io Integration', () => {
       s1.emitted.some((e) => e.event === 'error_message' && /sin fichas/.test(e.payload))
     );
 
-    // Rebuy permitido cuando chips === 0 en WAITING
+    // Rebuy permitido cuando chips === 0 en WAITING (recarga al startingChips de la mesa)
     p1.chips = 0;
     await s1.trigger('player_rebuy');
-    assert.equal(p1.chips, 10000);
+    assert.equal(p1.chips, 2500);
 
     // Iniciar partida y esperar vencimiento del temporizador de turno (80ms) -> auto-fold -> SHOWDOWN
     await s1.trigger('player_ready');

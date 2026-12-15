@@ -294,15 +294,14 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
               return;
             }
 
-            let startingChips = 10000;
             if (!user.isGuest && !user.id.startsWith('guest_')) {
               const dbUser = await prisma.user.findUnique({ where: { id: user.id } });
               if (!dbUser) {
                 socket.emit('error_message', 'Usuario no encontrado en base de datos.');
                 return;
               }
-              startingChips = dbUser.chips;
             }
+            const startingChips = table.startingChips;
 
             player = new Player(
               user.id,
@@ -401,12 +400,13 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
         return;
       }
 
-      player.chips = 10000;
+      const rebuyAmount = table.startingChips;
+      player.chips = rebuyAmount;
       if (!user.isGuest && !user.id.startsWith('guest_')) {
         try {
           await prisma.user.updateMany({
             where: { id: user.id },
-            data: { chips: 10000 },
+            data: { chips: rebuyAmount },
           });
         } catch (err) {
           console.error('Error al persistir rebuy en BD:', err);
@@ -672,6 +672,7 @@ function getMaskedTableState(table: Table, recipientUserId: string) {
     id: table.id,
     smallBlind: table.smallBlindAmount,
     bigBlind: table.bigBlindAmount,
+    startingChips: table.startingChips,
     showWinProbability: table.showWinProbability,
     stage: table.stage,
     communityCards: table.communityCards.map((c) => c.toShortString()),
