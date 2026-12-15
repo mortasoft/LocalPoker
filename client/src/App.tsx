@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Socket } from 'socket.io-client';
 import {
   createLobby,
@@ -21,6 +21,7 @@ import { LobbyBrowserScreen } from './components/LobbyBrowserScreen';
 import { GameRoomScreen } from './components/GameRoomScreen';
 import { soundFX } from './utils/sound';
 import { loungeMusic } from './utils/music';
+import { buildTableNarration } from './utils/tableNarrator';
 import { BrandCrest } from './components/ui/BrandMark';
 
 function readInitialTargetRoom(): string {
@@ -49,6 +50,9 @@ export const App: React.FC = () => {
   const [connected, setConnected] = useState(false);
   const [tableState, setTableState] = useState<TableState | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const lastLoggedEventSeqRef = useRef<number>(0);
+  const userIdRef = useRef<string>('');
+  userIdRef.current = user?.id || '';
 
   // Audio state
   const [musicEnabled, setMusicEnabled] = useState(() => loungeMusic.isEnabled());
@@ -108,6 +112,7 @@ export const App: React.FC = () => {
       setError(null);
       setMessages([]);
       setTableState(null);
+      lastLoggedEventSeqRef.current = 0;
       setActiveLobbyId(normalizedLobbyId);
       saveStoredActiveLobby(normalizedLobbyId);
       window.history.replaceState({}, '', `/?room=${encodeURIComponent(normalizedLobbyId)}`);
@@ -149,6 +154,23 @@ export const App: React.FC = () => {
 
       sock.on('table_update', (state: TableState) => {
         setTableState(state);
+        if (state.lastEvent && state.lastEvent.seq !== lastLoggedEventSeqRef.current) {
+          lastLoggedEventSeqRef.current = state.lastEvent.seq;
+          const myId = userIdRef.current;
+          const { dealerLogText } = buildTableNarration(state, myId);
+          if (dealerLogText) {
+            setMessages((prev) => [
+              ...prev.slice(-79),
+              {
+                id: `dealer-${state.lastEvent!.seq}-${Date.now()}`,
+                sender: 'Crupier',
+                text: dealerLogText,
+                timestamp: Date.now(),
+                isSystem: true,
+              },
+            ]);
+          }
+        }
       });
 
       sock.on('chat_message', (msg: ChatMessage) => {

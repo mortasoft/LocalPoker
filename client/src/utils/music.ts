@@ -73,7 +73,8 @@ class LoungeMusic {
   private noise: AudioBuffer | null = null;
 
   constructor() {
-    this.enabled = localStorage.getItem(MUSIC_ENABLED_KEY) === '1';
+    const savedEnabled = localStorage.getItem(MUSIC_ENABLED_KEY);
+    this.enabled = savedEnabled === null ? true : savedEnabled === '1';
     const rawVol = Number(localStorage.getItem(MUSIC_VOLUME_KEY));
     this.volume = Number.isFinite(rawVol) && rawVol >= 0 && rawVol <= 1 ? rawVol : DEFAULT_VOLUME;
     // Browsers block audio before a gesture: start as soon as one happens.

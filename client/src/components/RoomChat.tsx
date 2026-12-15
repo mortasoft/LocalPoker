@@ -85,6 +85,15 @@ export const RoomChat: React.FC<RoomChatProps> = ({
           </div>
         ) : (
           messages.map((msg, idx) => {
+            if (msg.isSystem) {
+              return (
+                <div key={msg.id || `${msg.timestamp}-${idx}`} className="flex justify-center">
+                  <span className="text-[11px] text-stone-300 bg-white/[0.04] border border-white/[0.07] rounded-full px-3 py-1 text-center">
+                    {msg.text}
+                  </span>
+                </div>
+              );
+            }
             const isMe = msg.senderId === myUserId;
             return (
               <div

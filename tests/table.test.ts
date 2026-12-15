@@ -252,4 +252,43 @@ describe('Table poker engine', () => {
     assert.throws(() => table.executeAction(turnId, 'raise', 40.5), /entero/);
     assert.throws(() => p1.bet(-5), /inválido/);
   });
+
+  it('calcula getNextTurnIndex y lastActionSummary correctamente durante la ronda', () => {
+    const table = new Table('next-turn', 10, 20);
+    const p1 = new Player('p1', 'Alice', 1000);
+    const p2 = new Player('p2', 'Bob', 1000);
+    const p3 = new Player('p3', 'Charlie', 1000);
+    table.addPlayer(p1);
+    table.addPlayer(p2);
+    table.addPlayer(p3);
+    table.startGame();
+
+    // En 3 jugadores: dealer=p2, sb=p3, bb=p1, turno=p2 -> siguiente=p3
+    const firstIdx = table.currentTurn;
+    const secondIdx = (firstIdx + 1) % 3;
+    const thirdIdx = (firstIdx + 2) % 3;
+    assert.equal(table.getNextTurnIndex(), secondIdx);
+
+    table.executeAction(table.players[firstIdx].id, 'call');
+    assert.deepEqual(table.lastActionSummary, {
+      actorId: table.players[firstIdx].id,
+      username: table.players[firstIdx].username,
+      action: 'CALL',
+      amount: 20,
+    });
+    // Ahora actúa secondIdx -> siguiente es thirdIdx (BB)
+    assert.equal(table.currentTurn, secondIdx);
+    assert.equal(table.getNextTurnIndex(), thirdIdx);
+
+    // Si secondIdx sube a 60, el siguiente sigue siendo thirdIdx
+    // Probamos call de secondIdx -> al llegar a thirdIdx (BB), nadie más falta si hace check -> nextTurn === -1
+    table.executeAction(table.players[secondIdx].id, 'call');
+    assert.equal(table.currentTurn, thirdIdx);
+    assert.equal(table.getNextTurnIndex(), -1);
+
+    // Si thirdIdx (BB) hace raise a 60, vuelven a faltar firstIdx y secondIdx -> nextTurn apunta a firstIdx
+    table.executeAction(table.players[thirdIdx].id, 'raise', 60);
+    assert.equal(table.currentTurn, firstIdx);
+    assert.equal(table.getNextTurnIndex(), secondIdx);
+  });
 });

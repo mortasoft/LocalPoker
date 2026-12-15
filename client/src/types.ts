@@ -69,6 +69,13 @@ export interface TableLastEvent {
   stage?: GameStage;
 }
 
+export interface LastActionSummary {
+  actorId: string;
+  username: string;
+  action: string;
+  amount?: number;
+}
+
 export interface TableState {
   id: string;
   smallBlind: number;
@@ -82,9 +89,11 @@ export interface TableState {
   sbIndex: number;
   bbIndex: number;
   currentTurn: number;
+  nextTurn?: number;
   turnDeadline: number | null;
   turnDurationMs: number;
   lastEvent: TableLastEvent | null;
+  lastActionSummary?: LastActionSummary | null;
   showdownResults: ShowdownResults | null;
   players: PlayerState[];
 }
@@ -97,6 +106,7 @@ export interface ChatMessage {
   avatarIcon?: string;
   text: string;
   timestamp: number;
+  isSystem?: boolean;
 }
 
 export interface TableReaction {

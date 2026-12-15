@@ -573,9 +573,11 @@ function getMaskedTableState(table, recipientUserId) {
         sbIndex: table.sbIndex,
         bbIndex: table.bbIndex,
         currentTurn: table.currentTurn,
+        nextTurn: table.getNextTurnIndex(),
         turnDeadline: table.turnDeadline,
         turnDurationMs: table.turnDurationMs,
         lastEvent: table.lastEvent,
+        lastActionSummary: table.lastActionSummary,
         showdownResults: table.showdownResults,
         players: table.players.map((p) => {
             const isSelf = p.id === recipientUserId;

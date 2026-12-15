@@ -47,6 +47,12 @@ export class Table {
     amount?: number;
     stage?: GameStage;
   } | null = null;
+  public lastActionSummary: {
+    actorId: string;
+    username: string;
+    action: string;
+    amount?: number;
+  } | null = null;
   private cannotRaiseSet: Set<string> = new Set();
 
   // Showdown result details to send to client
@@ -149,6 +155,7 @@ export class Table {
     this.communityCards = [];
     this.showdownResults = null;
     this.wasWonByFold = false;
+    this.lastActionSummary = null;
     this.cannotRaiseSet.clear();
 
     // Reset players for new hand; inactive or zero-chip players sit out (folded)
@@ -412,6 +419,13 @@ export class Table {
         throw new Error('Acción no soportada');
     }
 
+    this.lastActionSummary = {
+      actorId: player.id,
+      username: player.username,
+      action: player.lastAction || action.toUpperCase(),
+      amount: actionAmount,
+    };
+
     this.lastEvent = {
       seq: ++this.eventSeq,
       type: 'action',
@@ -448,6 +462,11 @@ export class Table {
 
     player.isFolded = true;
     player.lastAction = 'FOLD';
+    this.lastActionSummary = {
+      actorId: player.id,
+      username: player.username,
+      action: 'FOLD',
+    };
     this.hasActedMap.delete(player.id);
     this.cannotRaiseSet.delete(player.id);
 
@@ -723,6 +742,7 @@ export class Table {
     this.hasActedMap.clear();
     this.cannotRaiseSet.clear();
     this.turnDeadline = null;
+    this.lastActionSummary = null;
     this.lastEvent = { seq: ++this.eventSeq, type: 'reset', stage: 'WAITING' };
 
     const removed = this.players.filter((p) => !p.isActive);
@@ -736,6 +756,35 @@ export class Table {
     }
 
     return removed;
+  }
+
+  getNextTurnIndex(): number {
+    if (
+      this.stage === 'WAITING' ||
+      this.stage === 'SHOWDOWN' ||
+      this.currentTurn === -1 ||
+      this.players.length < 2
+    ) {
+      return -1;
+    }
+
+    const inHand = this.players.filter((p) => !p.isFolded);
+    if (inHand.length <= 1) {
+      return -1;
+    }
+
+    for (let step = 1; step < this.players.length; step++) {
+      const idx = (this.currentTurn + step) % this.players.length;
+      const p = this.players[idx];
+      if (p.isFolded || p.isAllIn) continue;
+
+      const acted = this.hasActedMap.get(p.id);
+      if (acted === false || p.currentBet < this.currentHighestBet) {
+        return idx;
+      }
+    }
+
+    return -1;
   }
 
   getTotalPot(): number {

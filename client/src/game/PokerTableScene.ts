@@ -757,11 +757,18 @@ export class PokerTableScene extends Phaser.Scene {
       const seat = this.seats.get(player.id);
       if (!seat) return;
       const isTurn = inHand && origIdx === state.currentTurn;
+      const isNext =
+        inHand &&
+        state.nextTurn !== undefined &&
+        state.nextTurn >= 0 &&
+        origIdx === state.nextTurn &&
+        !isTurn;
       const winner = winners.get(player.id);
       const handInfo = handNames.get(player.id);
 
       this.renderSeat(state, player, seat, {
         isTurn,
+        isNext,
         isDealer: origIdx === state.dealerIndex && state.players.length >= 2,
         isSB: origIdx === state.sbIndex && state.stage !== 'WAITING',
         isBB: origIdx === state.bbIndex && state.stage !== 'WAITING',
@@ -1045,6 +1052,7 @@ export class PokerTableScene extends Phaser.Scene {
     seat: SeatInfo,
     opts: {
       isTurn: boolean;
+      isNext: boolean;
       isDealer: boolean;
       isSB: boolean;
       isBB: boolean;
@@ -1147,11 +1155,11 @@ export class PokerTableScene extends Phaser.Scene {
     }
     if (!isHero) c.add(cardsLayer);
 
-    /* Turn / winner glow */
+    /* Turn / next / winner glow */
     if (opts.isTurn || isWinner) {
-      const glow = this.add.image(0, 0, 'sparkle').setDisplaySize(r * 3.4, r * 3.4);
-      glow.setAlpha(isWinner ? 0.85 : 0.5);
-      if (!isWinner) glow.setTint(0xf3dc94);
+      const glow = this.add.image(0, 0, 'sparkle').setDisplaySize(r * 3.5, r * 3.5);
+      glow.setAlpha(isWinner ? 0.85 : 0.65);
+      if (!isWinner) glow.setTint(isHero ? 0x34d399 : 0xfacc15);
       c.add(glow);
       this.tweens.add({
         targets: glow,
@@ -1166,7 +1174,17 @@ export class PokerTableScene extends Phaser.Scene {
     /* Avatar */
     const avatar = this.add.graphics();
     const colorNum = Phaser.Display.Color.HexStringToColor(player.avatarColor || '#10b981').color;
-    const ringColor = isWinner ? 0xf3dc94 : opts.isTurn ? 0xe9c76a : isHero ? 0xd9ad45 : 0x6b6478;
+    const ringColor = isWinner
+      ? 0xf3dc94
+      : opts.isTurn
+        ? isHero
+          ? 0x34d399
+          : 0xfacc15
+        : opts.isNext
+          ? 0x38bdf8
+          : isHero
+            ? 0xd9ad45
+            : 0x6b6478;
     avatar.fillStyle(0x000000, 0.45);
     avatar.fillCircle(0, this.px(2), r + this.px(3));
     avatar.fillStyle(ringColor, 1);
@@ -1240,6 +1258,23 @@ export class PokerTableScene extends Phaser.Scene {
     /* Hero cards sit above the avatar */
     if (isHero) c.add(cardsLayer);
 
+    /* Animated pointer arrow above active turn player */
+    if (opts.isTurn && !isWinner) {
+      const arrowY = isHero ? -r - this.cardSize('hero').h - this.px(10) : -r - this.px(14);
+      const ptr = this.add.graphics();
+      ptr.fillStyle(isHero ? 0x34d399 : 0xfacc15, 1);
+      ptr.fillTriangle(-this.px(6), arrowY - this.px(8), this.px(6), arrowY - this.px(8), 0, arrowY);
+      c.add(ptr);
+      this.tweens.add({
+        targets: ptr,
+        y: { from: -this.px(3), to: this.px(2) },
+        duration: 520,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
     /* Status / action pill */
     let pill: { text: string; bg: number; fg: string } | null = null;
     if (state.stage === 'WAITING') {
@@ -1252,6 +1287,12 @@ export class PokerTableScene extends Phaser.Scene {
       pill = !isHero && opts.handName ? { text: opts.handName, bg: 0x17151d, fg: '#d6d0c4' } : null;
     } else if (!player.isActive) {
       pill = { text: 'DESCONECTADO', bg: 0x4a1220, fg: '#ffb3c0' };
+    } else if (opts.isTurn) {
+      pill = isHero
+        ? { text: 'TU TURNO', bg: 0x065f46, fg: '#a7f3d0' }
+        : { text: 'TURNO', bg: 0x854d0e, fg: '#fef08a' };
+    } else if (opts.isNext && !(player.lastAction && ACTION_LABELS[player.lastAction])) {
+      pill = { text: 'SIGUIENTE', bg: 0x0c4a6e, fg: '#bae6fd' };
     } else if (player.lastAction && ACTION_LABELS[player.lastAction]) {
       pill = ACTION_LABELS[player.lastAction];
     }
@@ -1271,6 +1312,30 @@ export class PokerTableScene extends Phaser.Scene {
       if (isWinner) {
         this.tweens.add({ targets: [pbg, pt], scale: { from: 0.6, to: 1 }, duration: 380, ease: 'Back.easeOut' });
       }
+    }
+
+    /* Subtle SIGUIENTE badge on opposite side when player also has an action pill */
+    if (
+      opts.isNext &&
+      !isWinner &&
+      state.stage !== 'WAITING' &&
+      state.stage !== 'SHOWDOWN' &&
+      player.isActive &&
+      player.lastAction &&
+      ACTION_LABELS[player.lastAction]
+    ) {
+      const st = this.add.text(0, 0, 'SIGUIENTE', { ...this.font(8, 800), color: '#bae6fd' }).setOrigin(0.5);
+      const sw = st.width + this.px(12);
+      const sh = this.px(15);
+      const below = !(isHero || revealPlacement === 'above');
+      const sy = below ? plateY + plateH / 2 + sh / 2 + this.px(3) : -r - sh / 2 - this.px(3);
+      const sbg = this.add.graphics();
+      sbg.fillStyle(0x0c4a6e, 0.95);
+      sbg.fillRoundedRect(-sw / 2, sy - sh / 2, sw, sh, sh / 2);
+      sbg.lineStyle(Math.max(1, this.px(0.8)), 0x38bdf8, 0.4);
+      sbg.strokeRoundedRect(-sw / 2, sy - sh / 2, sw, sh, sh / 2);
+      st.setY(sy);
+      c.add([sbg, st]);
     }
 
     /* Hand name at showdown */

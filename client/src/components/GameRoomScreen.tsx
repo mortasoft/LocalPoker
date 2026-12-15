@@ -24,6 +24,7 @@ import { soundFX } from '../utils/sound';
 import { loungeMusic } from '../utils/music';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { STAGE_LABELS, formatChips, tierForBlinds } from '../utils/format';
+import { buildTableNarration } from '../utils/tableNarrator';
 
 interface GameRoomScreenProps {
   lobbyId: string;
@@ -84,10 +85,15 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const prevMsgCount = useRef(messages.length);
   useEffect(() => {
     if (messages.length > prevMsgCount.current && !chatVisible) {
-      setUnreadCount((c) => c + (messages.length - prevMsgCount.current));
+      const addedPlayerMessages = messages
+        .slice(prevMsgCount.current)
+        .filter((m) => !m.isSystem).length;
+      if (addedPlayerMessages > 0) {
+        setUnreadCount((c) => c + addedPlayerMessages);
+      }
     }
     prevMsgCount.current = messages.length;
-  }, [messages.length, chatVisible]);
+  }, [messages, chatVisible]);
 
   /* ───────── turn timer ───────── */
   useEffect(() => {
@@ -284,6 +290,7 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const btnH = isShort ? 'min-h-[46px]' : 'min-h-[56px]';
 
   const winners = tableState?.stage === 'SHOWDOWN' ? tableState.showdownResults?.winners ?? [] : [];
+  const narration = useMemo(() => buildTableNarration(tableState, myUserId), [tableState, myUserId]);
 
   /* ───────── render ───────── */
   return (
@@ -326,41 +333,6 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
               </div>
             </div>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playClick();
-                  setReactionsOpen((v) => !v);
-                }}
-                aria-label="Reacciones"
-                aria-expanded={reactionsOpen}
-                className="icon-btn"
-              >
-                <Smile className="w-5 h-5 text-gold-300" />
-              </button>
-              {reactionsOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onPointerDown={() => setReactionsOpen(false)} />
-                  <div className="absolute right-0 top-full mt-2 z-50 p-2 rounded-2xl vip-panel-gold grid grid-cols-4 gap-1 w-52 animate-pop-in">
-                    {TABLE_REACTIONS.map((emoji) => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => {
-                          socket?.emit('table_reaction', emoji);
-                          setReactionsOpen(false);
-                        }}
-                        className="h-11 rounded-xl hover:bg-white/10 active:scale-90 transition text-2xl flex items-center justify-center cursor-pointer"
-                      >
-                        {emoji}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-
             {!isDesktop && (
               <button
                 type="button"
@@ -400,6 +372,37 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
             <PhaserTableCanvas tableState={tableState} myUserId={myUserId} />
             <FloatingReactions socket={socket} />
 
+            {/* Live narrative banner */}
+            {tableState && !(winners.length > 0 && isPortrait && !isDesktop) && (
+              <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(94%,540px)] animate-fade-in">
+                <div
+                  className={`rounded-2xl px-3.5 py-2 backdrop-blur-md border shadow-xl ${
+                    narration.isMyTurn
+                      ? 'bg-felt-600/25 border-felt-400/50'
+                      : 'bg-ink-950/80 border-gold-400/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p
+                      className={`text-xs sm:text-sm font-bold truncate ${
+                        narration.isMyTurn ? 'text-felt-300' : 'text-stone-100'
+                      }`}
+                    >
+                      {narration.headline}
+                    </p>
+                    {narration.nextLabel && (
+                      <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 border border-sky-400/35 text-sky-200">
+                        Siguiente: {narration.nextLabel}
+                      </span>
+                    )}
+                  </div>
+                  {narration.detail && (
+                    <p className="text-[11px] text-stone-300 truncate mt-0.5">{narration.detail}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Showdown banner */}
             {winners.length > 0 && isPortrait && !isDesktop && (
               <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[min(92%,420px)] animate-pop-in">
@@ -426,6 +429,42 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Floating Reactions trigger (bottom-right above action dock) */}
+            <div className="absolute bottom-3 right-3 z-30">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playClick();
+                  setReactionsOpen((v) => !v);
+                }}
+                aria-label="Reacciones"
+                aria-expanded={reactionsOpen}
+                className="icon-btn shadow-lg"
+              >
+                <Smile className="w-5 h-5 text-gold-300" />
+              </button>
+              {reactionsOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onPointerDown={() => setReactionsOpen(false)} />
+                  <div className="absolute right-0 bottom-full mb-2 z-50 p-2 rounded-2xl vip-panel-gold grid grid-cols-4 gap-1 w-52 animate-pop-in">
+                    {TABLE_REACTIONS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => {
+                          socket?.emit('table_reaction', emoji);
+                          setReactionsOpen(false);
+                        }}
+                        className="h-11 rounded-xl hover:bg-white/10 active:scale-90 transition text-2xl flex items-center justify-center cursor-pointer"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </main>
 
           {/* ═════ Action dock ═════ */}
@@ -647,7 +686,10 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                   <div className="flex items-center justify-between gap-3 px-1 text-xs">
                     <span className="text-stone-300 truncate">
                       Turno de <strong className="text-gold-200">{turnPlayerName || '…'}</strong>
-                      {secondsLeft !== null && <span className="text-stone-500 tabular ml-1.5">{secondsLeft}s</span>}
+                      {narration.nextLabel && (
+                        <span className="text-stone-400 ml-1.5">· Siguiente: {narration.nextLabel}</span>
+                      )}
+                      {secondsLeft !== null && <span className="text-stone-400 tabular ml-1.5">({secondsLeft}s)</span>}
                     </span>
                     {me && (
                       <span className="flex items-center gap-1.5 font-bold tabular text-gold-200 shrink-0">

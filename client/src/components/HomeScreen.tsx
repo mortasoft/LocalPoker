@@ -255,8 +255,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                         aria-label={`Color ${color}`}
                         aria-pressed={avatarColor === color}
                         className={`w-7 h-7 rounded-full transition-transform cursor-pointer ${avatarColor === color
-                          ? 'ring-2 ring-gold-300 ring-offset-2 ring-offset-ink-900 scale-110'
-                          : 'opacity-75 hover:opacity-100'
+                            ? 'ring-2 ring-gold-300 ring-offset-2 ring-offset-ink-900 scale-110'
+                            : 'opacity-75 hover:opacity-100'
                           }`}
                         style={{ backgroundColor: color }}
                       />
@@ -276,8 +276,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     }}
                     aria-pressed={avatarIcon === icon}
                     className={`h-10 w-full rounded-xl text-base font-bold flex items-center justify-center cursor-pointer transition-colors ${avatarIcon === icon
-                      ? 'bg-gold-400/15 border border-gold-300/70 text-gold-100'
-                      : 'vip-inset text-stone-300 hover:border-gold-400/30'
+                        ? 'bg-gold-400/15 border border-gold-300/70 text-gold-100'
+                        : 'vip-inset text-stone-300 hover:border-gold-400/30'
                       }`}
                   >
                     {icon || <span className="font-display text-sm">Aa</span>}
