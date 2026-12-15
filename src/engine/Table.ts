@@ -34,6 +34,7 @@ export class Table {
   public lastRaiseAmount: number = 0;
   public smallBlindAmount: number;
   public bigBlindAmount: number;
+  public showWinProbability: boolean;
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
   public turnDeadline: number | null = null;
@@ -71,12 +72,14 @@ export class Table {
     public id: string,
     smallBlind = 10,
     bigBlind = 20,
-    turnDurationMs: number | null = 30_000
+    turnDurationMs: number | null = 30_000,
+    showWinProbability = true
   ) {
     this.deck = new Deck();
     this.smallBlindAmount = smallBlind;
     this.bigBlindAmount = bigBlind;
     this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
+    this.showWinProbability = showWinProbability;
   }
 
   addPlayer(player: Player): void {

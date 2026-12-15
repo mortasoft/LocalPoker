@@ -76,7 +76,7 @@ export function listLobbies(req: AuthenticatedRequest, res: Response): void {
 }
 
 export function createLobby(req: AuthenticatedRequest, res: Response): void {
-  const { smallBlind, bigBlind, turnTimerSeconds } = req.body ?? {};
+  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability } = req.body ?? {};
 
   const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
   const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
@@ -127,6 +127,17 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
     return;
   }
 
+  let parsedShowWinProb = true;
+  if (showWinProbability !== undefined) {
+    if (typeof showWinProbability !== 'boolean') {
+      res.status(400).json({
+        error: 'showWinProbability debe ser un valor booleano.',
+      });
+      return;
+    }
+    parsedShowWinProb = showWinProbability;
+  }
+
   const roomCode = generateUniqueRoomCode();
   if (!roomCode) {
     res.status(503).json({
@@ -138,7 +149,7 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
   const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
 
   try {
-    const table = lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs);
+    const table = lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb);
     res.status(201).json({
       message: 'Sala creada con éxito.',
       lobby: {
@@ -146,6 +157,7 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
         smallBlind: table.smallBlindAmount,
         bigBlind: table.bigBlindAmount,
         turnTimerSeconds: parsedTimer.seconds,
+        showWinProbability: table.showWinProbability,
         playerCount: 0,
         maxPlayers: 8,
         stage: table.stage,

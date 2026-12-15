@@ -672,6 +672,7 @@ function getMaskedTableState(table: Table, recipientUserId: string) {
     id: table.id,
     smallBlind: table.smallBlindAmount,
     bigBlind: table.bigBlindAmount,
+    showWinProbability: table.showWinProbability,
     stage: table.stage,
     communityCards: table.communityCards.map((c) => c.toShortString()),
     pot: table.getTotalPot(),

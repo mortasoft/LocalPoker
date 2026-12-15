@@ -22,6 +22,7 @@ export interface LobbySummary {
   smallBlind: number;
   bigBlind: number;
   turnTimerSeconds?: number | null;
+  showWinProbability?: boolean;
   stage: GameStage;
 }
 
@@ -80,6 +81,7 @@ export interface TableState {
   id: string;
   smallBlind: number;
   bigBlind: number;
+  showWinProbability?: boolean;
   stage: GameStage;
   communityCards: string[];
   pot: number;

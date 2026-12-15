@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Clock, Hash, LogOut, Plus, RefreshCw, Spade, Users } from 'lucide-react';
+import { ArrowRight, Clock, Hash, LogOut, Plus, RefreshCw, Spade, TrendingUp, Users } from 'lucide-react';
 import { AuthUser, LobbySummary } from '../types';
 import { PlayerAvatarBadge } from './PlayerAvatarBadge';
 import { AudioControls } from './AudioControls';
@@ -16,7 +16,12 @@ interface LobbyBrowserScreenProps {
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
-  onCreateLobby: (smallBlind: number, bigBlind: number, turnTimerSeconds: number | null) => void;
+  onCreateLobby: (
+    smallBlind: number,
+    bigBlind: number,
+    turnTimerSeconds: number | null,
+    showWinProbability: boolean
+  ) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
   musicEnabled: boolean;
@@ -72,6 +77,7 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   const [selectedTier, setSelectedTier] = useState(0);
   const [timerEnabled, setTimerEnabled] = useState(true);
   const [turnSeconds, setTurnSeconds] = useState(30);
+  const [showWinProbability, setShowWinProbability] = useState(true);
 
   const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,13 +284,52 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                 )}
               </div>
 
+              {/* Probabilidad de victoria */}
+              <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5 text-gold-300" />
+                  Probabilidad de victoria
+                </span>
+                <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setShowWinProbability(true);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      showWinProbability ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    Activada
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setShowWinProbability(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      !showWinProbability ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    Desactivada
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => {
                   soundFX.playClick();
                   const clampedSeconds = Math.min(300, Math.max(5, Math.round(turnSeconds || 30)));
-                  onCreateLobby(tier.sb, tier.bb, timerEnabled ? clampedSeconds : null);
+                  onCreateLobby(
+                    tier.sb,
+                    tier.bb,
+                    timerEnabled ? clampedSeconds : null,
+                    showWinProbability
+                  );
                 }}
                 className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"
               >
@@ -402,6 +447,12 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                             <Clock className="w-3 h-3 text-gold-300/80" />
                             {lobby.turnTimerSeconds ? `${lobby.turnTimerSeconds}s` : 'Sin límite'}
                           </span>
+                          {lobby.showWinProbability !== false && (
+                            <span className="flex items-center gap-1 text-felt-300">
+                              <TrendingUp className="w-3 h-3" />
+                              Prob. %
+                            </span>
+                          )}
                         </div>
                         <div className="mt-1.5 sm:hidden">
                           <SeatDots count={lobby.playerCount} max={lobby.maxPlayers} />

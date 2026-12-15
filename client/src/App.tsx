@@ -250,13 +250,14 @@ export const App: React.FC = () => {
   const handleCreateLobby = async (
     sb: number,
     bb: number,
-    turnTimerSeconds: number | null
+    turnTimerSeconds: number | null,
+    showWinProbability: boolean
   ) => {
     if (!token) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await createLobby(token, sb, bb, turnTimerSeconds);
+      const res = await createLobby(token, sb, bb, turnTimerSeconds, showWinProbability);
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {
       soundFX.playError();

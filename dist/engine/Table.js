@@ -18,6 +18,7 @@ class Table {
     lastRaiseAmount = 0;
     smallBlindAmount;
     bigBlindAmount;
+    showWinProbability;
     hasActedMap = new Map();
     wasWonByFold = false;
     turnDeadline = null;
@@ -28,12 +29,13 @@ class Table {
     cannotRaiseSet = new Set();
     // Showdown result details to send to client
     showdownResults = null;
-    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = 30_000) {
+    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = 30_000, showWinProbability = true) {
         this.id = id;
         this.deck = new Deck_1.Deck();
         this.smallBlindAmount = smallBlind;
         this.bigBlindAmount = bigBlind;
         this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
+        this.showWinProbability = showWinProbability;
     }
     addPlayer(player) {
         if (this.players.find((p) => p.id === player.id)) {

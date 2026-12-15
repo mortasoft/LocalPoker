@@ -7,12 +7,13 @@ class LobbyManager {
     id: string,
     smallBlind: number = 10,
     bigBlind: number = 20,
-    turnDurationMs: number | null = 30_000
+    turnDurationMs: number | null = 30_000,
+    showWinProbability: boolean = true
   ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
     }
-    const table = new Table(id, smallBlind, bigBlind, turnDurationMs);
+    const table = new Table(id, smallBlind, bigBlind, turnDurationMs, showWinProbability);
     this.lobbies.set(id, table);
     return table;
   }
@@ -29,6 +30,7 @@ class LobbyManager {
       smallBlind: table.smallBlindAmount,
       bigBlind: table.bigBlindAmount,
       turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
+      showWinProbability: table.showWinProbability,
       stage: table.stage,
     }));
   }

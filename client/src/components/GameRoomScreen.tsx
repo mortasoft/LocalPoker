@@ -25,6 +25,7 @@ import { loungeMusic } from '../utils/music';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { STAGE_LABELS, formatChips, tierForBlinds } from '../utils/format';
 import { buildTableNarration } from '../utils/tableNarrator';
+import { calculateWinProbability } from '../utils/winProbability';
 
 interface GameRoomScreenProps {
   lobbyId: string;
@@ -292,6 +293,24 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const winners = tableState?.stage === 'SHOWDOWN' ? tableState.showdownResults?.winners ?? [] : [];
   const narration = useMemo(() => buildTableNarration(tableState, myUserId), [tableState, myUserId]);
 
+  const winProb = useMemo(() => {
+    if (
+      !tableState ||
+      tableState.showWinProbability === false ||
+      !inHand ||
+      !me ||
+      me.isFolded ||
+      me.cards.length < 2 ||
+      me.cards.includes('?')
+    ) {
+      return null;
+    }
+    const opponentsCount = tableState.players.filter(
+      (p) => p.id !== myUserId && !p.isFolded && p.cards.length > 0
+    ).length;
+    return calculateWinProbability(me.cards, tableState.communityCards, opponentsCount);
+  }, [tableState, inHand, me, myUserId]);
+
   /* ───────── render ───────── */
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex vip-room-bg">
@@ -426,6 +445,47 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
               <div className="absolute inset-x-0 top-2 z-30 flex justify-center pointer-events-none">
                 <div className="px-3.5 py-1.5 rounded-full bg-ruby-700/90 border border-ruby-500/60 text-xs font-bold text-white animate-pulse">
                   Reconectando con la mesa…
+                </div>
+              </div>
+            )}
+
+            {/* Live Win Probability pill (bottom-left above action dock) */}
+            {winProb && (
+              <div className="pointer-events-none absolute bottom-3 left-3 z-20 animate-fade-in">
+                <div className="rounded-2xl bg-ink-950/88 backdrop-blur-md border border-gold-400/25 px-3 py-2 shadow-xl min-w-[116px]">
+                  <div className="flex items-baseline justify-between gap-2.5">
+                    <span className="text-[10px] uppercase tracking-[0.16em] text-stone-400 font-semibold">
+                      Victoria
+                    </span>
+                    <span
+                      className={`text-sm sm:text-base font-extrabold tabular ${
+                        winProb.equityPct >= 60
+                          ? 'text-felt-300'
+                          : winProb.equityPct >= 35
+                            ? 'text-gold-200'
+                            : 'text-ruby-400'
+                      }`}
+                    >
+                      {winProb.equityPct}%
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1 rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-300 ${
+                        winProb.equityPct >= 60
+                          ? 'bg-felt-400'
+                          : winProb.equityPct >= 35
+                            ? 'bg-gold-300'
+                            : 'bg-ruby-500'
+                      }`}
+                      style={{ width: `${winProb.equityPct}%` }}
+                    />
+                  </div>
+                  {winProb.currentHandName && (
+                    <p className="text-[10px] font-semibold text-stone-300 mt-1 truncate max-w-[140px]">
+                      {winProb.currentHandName}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -807,6 +867,8 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                     {tableState.turnDurationMs > 0
                       ? `${Math.round(tableState.turnDurationMs / 1000)}s / turno`
                       : 'Sin límite de tiempo'}
+                    {' · '}
+                    {tableState.showWinProbability !== false ? 'Prob. activada' : 'Prob. desactivada'}
                   </p>
                 </div>
               )}

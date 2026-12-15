@@ -354,19 +354,46 @@ describe('REST API & Socket.io Integration', () => {
     const noTimerRes = await fetch(`${baseUrl}/api/lobbies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, turnTimerSeconds: null }),
+      body: JSON.stringify({
+        smallBlind: 10,
+        bigBlind: 20,
+        turnTimerSeconds: null,
+        showWinProbability: false,
+      }),
     });
     assert.equal(noTimerRes.status, 201);
     const noTimerCreated = (await noTimerRes.json()) as any;
     assert.equal(noTimerCreated.lobby.turnTimerSeconds, null);
+    assert.equal(noTimerCreated.lobby.showWinProbability, false);
+
+    const badProb = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, showWinProbability: 'si' }),
+    });
+    assert.equal(badProb.status, 400);
 
     const list = await fetch(`${baseUrl}/api/lobbies`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(list.status, 200);
     const lobbies = (await list.json()) as any[];
-    assert.ok(lobbies.some((l) => l.id === created.lobby.id && l.turnTimerSeconds === 45));
-    assert.ok(lobbies.some((l) => l.id === noTimerCreated.lobby.id && l.turnTimerSeconds === null));
+    assert.ok(
+      lobbies.some(
+        (l) =>
+          l.id === created.lobby.id &&
+          l.turnTimerSeconds === 45 &&
+          l.showWinProbability === true
+      )
+    );
+    assert.ok(
+      lobbies.some(
+        (l) =>
+          l.id === noTimerCreated.lobby.id &&
+          l.turnTimerSeconds === null &&
+          l.showWinProbability === false
+      )
+    );
 
     lobbyManager.deleteLobby(created.lobby.id);
     lobbyManager.deleteLobby(noTimerCreated.lobby.id);
