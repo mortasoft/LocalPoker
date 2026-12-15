@@ -94,7 +94,7 @@ Genera una nueva mesa con ciegas configurables.
       "bigBlind": 50
     }
     ```
-*   **Respuesta (201):** Devuelve el ID de la sala (`PK-XXXX`) autogenerado para compartirlo con otros jugadores.
+*   **Respuesta (201):** Devuelve el ID de la sala (5 caracteres alfanuméricos, ej. `A8F2K`) autogenerado para compartirlo con otros jugadores.
 
 #### 2. Listar Salas Activas (`GET /api/lobbies`)
 *   **Respuesta (200):** Lista todas las salas en memoria, mostrando cuántos jugadores hay dentro de cada una.
@@ -120,7 +120,7 @@ Debes pasar el token JWT obtenido durante el Login en la autenticación del sock
 
 1.  **Unirse a una Sala (`join_lobby`)**
     ```javascript
-    socket.emit("join_lobby", "PK-A8F2");
+    socket.emit("join_lobby", "A8F2K");
     ```
 2.  **Toggle de Preparado/Ready (`player_ready`)**
     Indica que estás listo para jugar. Cuando todos los jugadores activos en la sala están listos (mínimo 2), la partida arranca automáticamente.
@@ -155,7 +155,7 @@ Debes pasar el token JWT obtenido durante el Login en la autenticación del sock
     *   **Payload recibido:**
         ```json
         {
-          "id": "PK-A8F2",
+          "id": "A8F2K",
           "stage": "PRE_FLOP", // WAITING, PRE_FLOP, FLOP, TURN, RIVER, SHOWDOWN
           "communityCards": [], // Ej: ["8c", "6d", "2d"]
           "pot": 60,
@@ -274,6 +274,12 @@ El proyecto está completamente preparado para ejecutarse dentro de un contenedo
     ```
 
 Al arrancar, el contenedor ejecuta automáticamente `npx prisma migrate deploy` para asegurar que el archivo de base de datos SQLite (`poker.db`) dentro del volumen de Docker esté al día con el último esquema.
+
+### Desarrollo con Hot Reload en Docker
+Para desarrollar con recarga automática tanto en el frontend (`Vite HMR` en `http://localhost:5173`) como en el backend (`nodemon` en `http://localhost:5090`):
+```bash
+docker compose -f docker-compose.dev.yml up --build
+```
 
 ### Producción detrás de Reverse Proxy (Nginx Proxy Manager)
 El archivo `docker-compose.prod.yml` expone el servicio en el puerto interno `5090` dentro de la red externa `npm-network` con `TRUST_PROXY=true`:

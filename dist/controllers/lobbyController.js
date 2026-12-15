@@ -28,8 +28,8 @@ function parseStrictPositiveInt(value) {
 }
 function generateUniqueRoomCode() {
     for (let attempt = 0; attempt < 20; attempt++) {
-        let code = 'PK-';
-        for (let i = 0; i < 4; i++) {
+        let code = '';
+        for (let i = 0; i < 5; i++) {
             code += ROOM_CHARS.charAt((0, crypto_1.randomInt)(0, ROOM_CHARS.length));
         }
         if (!lobbyManager_1.lobbyManager.getLobby(code)) {

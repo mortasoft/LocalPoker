@@ -171,15 +171,17 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                   htmlFor="join-code-input"
                   className="block text-xs font-semibold text-slate-300 mb-1.5"
                 >
-                  Código de sala (ej. PK-A8F2)
+                  Código de sala (ej. A8F2K)
                 </label>
                 <input
                   id="join-code-input"
                   type="text"
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="PK-XXXX"
-                  maxLength={12}
+                  onChange={(e) =>
+                    setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                  }
+                  placeholder="A8F2K"
+                  maxLength={5}
                   className="w-full rounded-xl bg-[#090e1a] border border-slate-700 px-3.5 py-3 text-sm font-bold tracking-wider text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
                 />
               </div>

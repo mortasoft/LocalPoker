@@ -316,7 +316,7 @@ describe('REST API & Socket.io Integration', () => {
     });
     assert.equal(ok.status, 201);
     const created = (await ok.json()) as any;
-    assert.match(created.lobby.id, /^PK-[A-Z0-9]{4}$/);
+    assert.match(created.lobby.id, /^[A-Z0-9]{5}$/);
 
     const list = await fetch(`${baseUrl}/api/lobbies`, {
       headers: { Authorization: `Bearer ${token}` },

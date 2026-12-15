@@ -1,0 +1,44 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: localpoker-dev-server
+    init: true
+    ports:
+      - "${APP_PORT:-5090}:5090"
+    environment:
+      NODE_ENV: development
+      PORT: 5090
+      DATABASE_URL: file:/usr/src/app/data/poker-dev.db
+      JWT_SECRET: ${JWT_SECRET:-dev-docker-localpoker-secret}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./src:/usr/src/app/src
+      - ./prisma:/usr/src/app/prisma
+      - ./tsconfig.json:/usr/src/app/tsconfig.json:ro
+      - poker_dev_data:/usr/src/app/data
+    command: sh -c "npx prisma migrate deploy && npx nodemon --legacy-watch --watch src -e ts,json --exec ts-node src/server.ts"
+
+  client:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: localpoker-dev-client
+    init: true
+    depends_on:
+      - server
+    ports:
+      - "${VITE_PORT:-5173}:5173"
+    environment:
+      VITE_API_TARGET: http://server:5090
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./client:/usr/src/app/client
+      - /usr/src/app/client/node_modules
+    command: npm --prefix client run dev
+
+volumes:
+  poker_dev_data:
+    driver: local

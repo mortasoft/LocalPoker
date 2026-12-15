@@ -29,8 +29,8 @@ function parseStrictPositiveInt(value: unknown): number | null {
 
 function generateUniqueRoomCode(): string | null {
   for (let attempt = 0; attempt < 20; attempt++) {
-    let code = 'PK-';
-    for (let i = 0; i < 4; i++) {
+    let code = '';
+    for (let i = 0; i < 5; i++) {
       code += ROOM_CHARS.charAt(randomInt(0, ROOM_CHARS.length));
     }
     if (!lobbyManager.getLobby(code)) {
