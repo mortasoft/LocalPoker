@@ -12,10 +12,17 @@ Asegúrate de instalar los paquetes necesarios:
 npm install
 ```
 
-### 2. Configurar Base de Datos
+### 2. Variables de Entorno y Base de Datos
+Copia `.env.example` a `.env` y configura `JWT_SECRET` (obligatorio en producción), `PORT`, `DATABASE_URL` y `CORS_ORIGIN`.
+
 El proyecto utiliza Prisma con SQLite de forma local. Para inicializar la base de datos y aplicar las migraciones, ejecuta:
 ```bash
 npx prisma db push
+```
+
+### 3. Ejecutar Pruebas
+```bash
+npm test
 ```
 
 ### 3. Ejecutar el Servidor
@@ -88,7 +95,7 @@ Genera una nueva mesa con ciegas configurables.
       "bigBlind": 50
     }
     ```
-*   **Respuesta (210):** Devuelve el ID de la sala (`PK-XXXX`) autogenerado para compartirlo con otros jugadores.
+*   **Respuesta (201):** Devuelve el ID de la sala (`PK-XXXX`) autogenerado para compartirlo con otros jugadores.
 
 #### 2. Listar Salas Activas (`GET /api/lobbies`)
 *   **Respuesta (200):** Lista todas las salas en memoria, mostrando cuántos jugadores hay dentro de cada una.
@@ -199,8 +206,8 @@ Debes pasar el token JWT obtenido durante el Login en la autenticación del sock
         }
         ```
 
-3.  **Resultados de Showdown (`showdown_results` o dentro de `table_update` en la etapa `SHOWDOWN`)**
-    Cuando finaliza la ronda, el servidor evalúa las mejores manos de 5 cartas de cada jugador, reparte el bote de fichas (soporta botes divididos y botes secundarios/side pots) y envía las cartas abiertas de todos los jugadores que no foldearon.
+3.  **Resultados de Showdown (`showdownResults` dentro de `table_update` en la etapa `SHOWDOWN`)**
+    Cuando finaliza la ronda, el servidor evalúa las mejores manos de 5 cartas de cada jugador, reparte el bote de fichas (soporta botes divididos y botes secundarios/side pots) y envía las cartas abiertas de todos los jugadores que no foldearon (cuando un jugador gana porque todos se retiraron, ninguna carta se expone).
     *   **Payload recibido:**
         ```json
         {

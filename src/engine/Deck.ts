@@ -1,4 +1,5 @@
-import { Card, Suit, CardValue } from './Card';
+import { randomInt } from 'crypto';
+import { Card, Suit } from './Card';
 
 export class Deck {
   private cards: Card[] = [];
@@ -20,9 +21,9 @@ export class Deck {
   }
 
   shuffle(): void {
-    // Fisher-Yates shuffle
+    // Fisher-Yates shuffle usando CSPRNG
     for (let i = this.cards.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = randomInt(0, i + 1);
       [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]];
     }
   }

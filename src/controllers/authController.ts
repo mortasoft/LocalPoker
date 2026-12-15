@@ -2,21 +2,42 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../db';
+import { config } from '../config';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'secret-secreto-super-poker';
+const USERNAME_REGEX = /^[a-zA-Z0-9_-]+$/;
 
 export async function register(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const { username, password } = req.body;
+  const { username, password } = req.body ?? {};
 
-  if (!username || !password) {
+  if (typeof username !== 'string' || typeof password !== 'string') {
     res.status(400).json({ error: 'Usuario y contraseña son requeridos.' });
+    return;
+  }
+
+  const normalizedUsername = username.trim();
+  if (
+    normalizedUsername.length < 3 ||
+    normalizedUsername.length > 24 ||
+    !USERNAME_REGEX.test(normalizedUsername)
+  ) {
+    res.status(400).json({
+      error:
+        'El nombre de usuario debe tener entre 3 y 24 caracteres y solo puede contener letras, números, guiones o guiones bajos.',
+    });
+    return;
+  }
+
+  if (password.length < 6 || password.length > 128) {
+    res.status(400).json({
+      error: 'La contraseña debe tener entre 6 y 128 caracteres.',
+    });
     return;
   }
 
   try {
     const existingUser = await prisma.user.findUnique({
-      where: { username },
+      where: { username: normalizedUsername },
     });
 
     if (existingUser) {
@@ -28,16 +49,18 @@ export async function register(req: AuthenticatedRequest, res: Response): Promis
 
     const newUser = await prisma.user.create({
       data: {
-        username,
+        username: normalizedUsername,
         password: hashedPassword,
         chips: 10000, // Fichas iniciales por defecto
       },
     });
 
     // Sign JWT
-    const token = jwt.sign({ id: newUser.id, username: newUser.username }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: newUser.id, username: newUser.username },
+      config.jwtSecret,
+      { expiresIn: '7d' }
+    );
 
     res.status(201).json({
       message: 'Usuario registrado con éxito.',
@@ -55,16 +78,22 @@ export async function register(req: AuthenticatedRequest, res: Response): Promis
 }
 
 export async function login(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const { username, password } = req.body;
+  const { username, password } = req.body ?? {};
 
-  if (!username || !password) {
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    res.status(400).json({ error: 'Usuario y contraseña son requeridos.' });
+    return;
+  }
+
+  const normalizedUsername = username.trim();
+  if (!normalizedUsername || !password) {
     res.status(400).json({ error: 'Usuario y contraseña son requeridos.' });
     return;
   }
 
   try {
     const user = await prisma.user.findUnique({
-      where: { username },
+      where: { username: normalizedUsername },
     });
 
     if (!user) {
@@ -78,9 +107,11 @@ export async function login(req: AuthenticatedRequest, res: Response): Promise<v
       return;
     }
 
-    const token = jwt.sign({ id: user.id, username: user.username }, JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { id: user.id, username: user.username },
+      config.jwtSecret,
+      { expiresIn: '7d' }
+    );
 
     res.json({
       message: 'Inicio de sesión exitoso.',

@@ -1,0 +1,497 @@
+import crypto from 'node:crypto';
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Configurar entorno de prueba ANTES de cargar app/config/db/socketHandler
+process.env.JWT_SECRET = 'test-jwt-secret-localpoker';
+process.env.NODE_ENV = 'test';
+process.env.DISABLE_RATE_LIMIT = 'true';
+
+interface UserRecord {
+  id: string;
+  username: string;
+  password: string;
+  chips: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const usersStore = new Map<string, UserRecord>();
+
+const mockPrisma = {
+  user: {
+    async findUnique({ where }: { where: { id?: string; username?: string } }) {
+      if (where.id) {
+        const found = usersStore.get(where.id);
+        return found ? { ...found } : null;
+      }
+      if (where.username) {
+        for (const u of usersStore.values()) {
+          if (u.username === where.username) {
+            return { ...u };
+          }
+        }
+      }
+      return null;
+    },
+    async create({
+      data,
+    }: {
+      data: { username: string; password: string; chips?: number };
+    }) {
+      const now = new Date();
+      const record: UserRecord = {
+        id: crypto.randomUUID(),
+        username: data.username,
+        password: data.password,
+        chips: data.chips ?? 10000,
+        createdAt: now,
+        updatedAt: now,
+      };
+      usersStore.set(record.id, record);
+      return { ...record };
+    },
+    async update({
+      where,
+      data,
+    }: {
+      where: { id: string };
+      data: Partial<UserRecord>;
+    }) {
+      const existing = usersStore.get(where.id);
+      if (!existing) {
+        throw new Error(`User ${where.id} not found`);
+      }
+      Object.assign(existing, data, { updatedAt: new Date() });
+      return { ...existing };
+    },
+    async updateMany({
+      where,
+      data,
+    }: {
+      where: { id: string };
+      data: Partial<UserRecord>;
+    }) {
+      const existing = usersStore.get(where.id);
+      if (!existing) {
+        return { count: 0 };
+      }
+      Object.assign(existing, data, { updatedAt: new Date() });
+      return { count: 1 };
+    },
+  },
+  async $transaction(ops: Promise<any>[] | ((tx: any) => Promise<any>)) {
+    if (Array.isArray(ops)) {
+      return Promise.all(ops);
+    }
+    return ops(mockPrisma);
+  },
+  async $disconnect() {
+    // no-op for in-memory stub
+  },
+};
+
+// Inyectar stub en require.cache antes de importar módulos que dependen de ../src/db
+const dbModulePath = require.resolve('../src/db');
+require.cache[dbModulePath] = {
+  id: dbModulePath,
+  filename: dbModulePath,
+  loaded: true,
+  exports: { prisma: mockPrisma },
+} as any;
+
+// Cargar módulos tras configurar el stub y variables de entorno
+const app = require('../src/app').default;
+const { setupSocketIO } = require('../src/socket/socketHandler');
+const { lobbyManager } = require('../src/engine/lobbyManager');
+const { createRateLimiter } = require('../src/middlewares/rateLimitMiddleware');
+
+class MockSocket extends EventEmitter {
+  public id: string;
+  public handshake: { auth: { token?: string }; query: { token?: string } };
+  public emitted: { event: string; payload: any }[] = [];
+  private rooms: Set<string> = new Set();
+  private server: MockServer;
+
+  constructor(id: string, token: string | undefined, server: MockServer) {
+    super();
+    this.id = id;
+    this.handshake = { auth: { token }, query: {} };
+    this.server = server;
+  }
+
+  emit(event: string | symbol, ...args: any[]): boolean {
+    if (typeof event === 'string') {
+      this.emitted.push({ event, payload: args[0] });
+    }
+    return super.emit(event, ...args);
+  }
+
+  async trigger(event: string, ...args: any[]): Promise<void> {
+    const listeners = this.listeners(event);
+    for (const fn of listeners) {
+      await fn(...args);
+    }
+  }
+
+  join(room: string): void {
+    this.rooms.add(room);
+    this.server.addToRoom(room, this.id);
+  }
+
+  leave(room: string): void {
+    this.rooms.delete(room);
+    this.server.removeFromRoom(room, this.id);
+  }
+
+  disconnect(): void {
+    for (const r of Array.from(this.rooms)) {
+      this.leave(r);
+    }
+    this.server.sockets.sockets.delete(this.id);
+  }
+}
+
+class MockServer extends EventEmitter {
+  private middlewares: ((socket: any, next: (err?: Error) => void) => void)[] = [];
+  public sockets = {
+    sockets: new Map<string, MockSocket>(),
+    adapter: {
+      rooms: new Map<string, Set<string>>(),
+    },
+  };
+
+  use(fn: (socket: any, next: (err?: Error) => void) => void): void {
+    this.middlewares.push(fn);
+  }
+
+  to(room: string) {
+    return {
+      emit: (event: string, payload: any) => {
+        const ids = this.sockets.adapter.rooms.get(room);
+        if (!ids) return;
+        for (const id of ids) {
+          this.sockets.sockets.get(id)?.emit(event, payload);
+        }
+      },
+    };
+  }
+
+  addToRoom(room: string, socketId: string): void {
+    let set = this.sockets.adapter.rooms.get(room);
+    if (!set) {
+      set = new Set();
+      this.sockets.adapter.rooms.set(room, set);
+    }
+    set.add(socketId);
+  }
+
+  removeFromRoom(room: string, socketId: string): void {
+    const set = this.sockets.adapter.rooms.get(room);
+    if (!set) return;
+    set.delete(socketId);
+    if (set.size === 0) {
+      this.sockets.adapter.rooms.delete(room);
+    }
+  }
+
+  async connectClient(id: string, token?: string): Promise<MockSocket> {
+    const socket = new MockSocket(id, token, this);
+    for (const mw of this.middlewares) {
+      await new Promise<void>((resolve, reject) => {
+        mw(socket, (err?: Error) => (err ? reject(err) : resolve()));
+      });
+    }
+    this.sockets.sockets.set(id, socket);
+    super.emit('connection', socket);
+    return socket;
+  }
+}
+
+describe('REST API & Socket.io Integration', () => {
+  let httpServer: http.Server;
+  let baseUrl: string;
+  let mockIo: MockServer;
+
+  before(async () => {
+    httpServer = http.createServer(app);
+    await new Promise<void>((resolve) => {
+      httpServer.listen(0, '127.0.0.1', () => resolve());
+    });
+    const addr = httpServer.address() as { port: number };
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    mockIo = new MockServer();
+    setupSocketIO(mockIo as any, { showdownResetMs: 50 });
+  });
+
+  after(async () => {
+    usersStore.clear();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+  });
+
+  it('registra, valida entradas, inicia sesión y consulta /api/auth/me', async () => {
+    // Username inválido
+    const badUser = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'a', password: 'password123' }),
+    });
+    assert.equal(badUser.status, 400);
+
+    // Password corto
+    const badPass = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Alice_1', password: '123' }),
+    });
+    assert.equal(badPass.status, 400);
+
+    // Registro válido
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Alice_1', password: 'password123' }),
+    });
+    assert.equal(reg.status, 201);
+    const regData = (await reg.json()) as any;
+    assert.ok(regData.token);
+    assert.equal(regData.user.chips, 10000);
+
+    // Duplicado
+    const dup = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Alice_1', password: 'password123' }),
+    });
+    assert.equal(dup.status, 400);
+
+    // Login
+    const login = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'Alice_1', password: 'password123' }),
+    });
+    assert.equal(login.status, 200);
+
+    // /me
+    const me = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${regData.token}` },
+    });
+    assert.equal(me.status, 200);
+    const meData = (await me.json()) as any;
+    assert.equal(meData.username, 'Alice_1');
+  });
+
+  it('valida blinds al crear salas y lista salas activas', async () => {
+    const reg = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'LobbyOwner', password: 'password123' }),
+    });
+    const { token } = (await reg.json()) as any;
+
+    // Blinds inválidos
+    const badFloat = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 10.5, bigBlind: 20 }),
+    });
+    assert.equal(badFloat.status, 400);
+
+    const badOrder = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 50, bigBlind: 20 }),
+    });
+    assert.equal(badOrder.status, 400);
+
+    // Sala válida
+    const ok = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ smallBlind: 25, bigBlind: 50 }),
+    });
+    assert.equal(ok.status, 201);
+    const created = (await ok.json()) as any;
+    assert.match(created.lobby.id, /^PK-[A-Z0-9]{4}$/);
+
+    const list = await fetch(`${baseUrl}/api/lobbies`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(list.status, 200);
+    const lobbies = (await list.json()) as any[];
+    assert.ok(lobbies.some((l) => l.id === created.lobby.id));
+
+    lobbyManager.deleteLobby(created.lobby.id);
+  });
+
+  it('aplica rate limiting (HTTP 429) cuando se excede el límite configurado', () => {
+    const prev = process.env.DISABLE_RATE_LIMIT;
+    delete process.env.DISABLE_RATE_LIMIT;
+
+    try {
+      const limiter = createRateLimiter({ windowMs: 10_000, max: 2, message: 'Límite alcanzado' });
+      const fakeReq: any = { ip: '127.0.0.99', socket: { remoteAddress: '127.0.0.99' } };
+      let nextCalls = 0;
+      let statusCode = 200;
+      let jsonBody: any = null;
+      const fakeRes: any = {
+        status(code: number) {
+          statusCode = code;
+          return this;
+        },
+        json(body: any) {
+          jsonBody = body;
+          return this;
+        },
+      };
+
+      limiter(fakeReq, fakeRes, () => {
+        nextCalls++;
+      });
+      limiter(fakeReq, fakeRes, () => {
+        nextCalls++;
+      });
+      assert.equal(nextCalls, 2);
+
+      limiter(fakeReq, fakeRes, () => {
+        nextCalls++;
+      });
+      assert.equal(nextCalls, 2);
+      assert.equal(statusCode, 429);
+      assert.equal(jsonBody.error, 'Límite alcanzado');
+    } finally {
+      if (prev !== undefined) {
+        process.env.DISABLE_RATE_LIMIT = prev;
+      }
+    }
+  });
+
+  it('autentica sockets, previene multimesa, juega mano completa, persiste fichas y limpia salas vacías', async () => {
+    // Rechazar sin token y con token inválido
+    await assert.rejects(() => mockIo.connectClient('bad-1', undefined), /Token/);
+    await assert.rejects(() => mockIo.connectClient('bad-2', 'invalid.jwt.token'), /Token/);
+
+    // Crear 2 usuarios vía REST
+    const r1 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'SockAlice', password: 'password123' }),
+    });
+    const u1 = (await r1.json()) as any;
+
+    const r2 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'SockBob', password: 'password123' }),
+    });
+    const u2 = (await r2.json()) as any;
+
+    const lobby1 = lobbyManager.createLobby('PK-TEST1', 10, 20);
+    const lobby2 = lobbyManager.createLobby('PK-TEST2', 10, 20);
+
+    const s1 = await mockIo.connectClient('sock-1', u1.token);
+    const s2 = await mockIo.connectClient('sock-2', u2.token);
+
+    await s1.trigger('join_lobby', 'PK-TEST1');
+    await s2.trigger('join_lobby', 'PK-TEST1');
+
+    // Bloqueo multimesa para s1
+    await s1.trigger('join_lobby', 'PK-TEST2');
+    const multiErr = s1.emitted.find((e) => e.event === 'error_message');
+    assert.ok(multiErr);
+    assert.match(multiErr.payload, /Ya estás en la sala PK-TEST1/);
+
+    // Chat válido y rechazo por longitud
+    await s1.trigger('chat_message', 'Hola mesa');
+    assert.ok(s2.emitted.some((e) => e.event === 'chat_message' && e.payload.text === 'Hola mesa'));
+    await s1.trigger('chat_message', 'x'.repeat(501));
+    assert.ok(s1.emitted.some((e) => e.event === 'error_message' && /500/.test(e.payload)));
+
+    // Ready ambos -> inicia mano
+    await s1.trigger('player_ready');
+    await s2.trigger('player_ready');
+    assert.equal(lobby1.stage, 'PRE_FLOP');
+
+    // Verificar enmascaramiento de cartas
+    const lastUpdateS1 = [...s1.emitted].reverse().find((e) => e.event === 'table_update')!.payload;
+    const p1Self = lastUpdateS1.players.find((p: any) => p.id === u1.user.id);
+    const p2Masked = lastUpdateS1.players.find((p: any) => p.id === u2.user.id);
+    assert.notDeepEqual(p1Self.cards, ['?', '?']);
+    assert.deepEqual(p2Masked.cards, ['?', '?']);
+
+    // Rechazar player_ready durante partida
+    await s1.trigger('player_ready');
+    assert.ok(s1.emitted.some((e) => e.event === 'error_message' && /partida en curso/.test(e.payload)));
+
+    // Jugador en turno hace fold -> SHOWDOWN y persistencia en BD
+    const turnPlayer = lobby1.players[lobby1.currentTurn];
+    const turnSocket = turnPlayer.id === u1.user.id ? s1 : s2;
+    await turnSocket.trigger('game_action', { action: 'fold' });
+    assert.equal(lobby1.stage, 'SHOWDOWN');
+
+    // Verificar persistencia en el store
+    const dbU1 = await mockPrisma.user.findUnique({ where: { id: u1.user.id } });
+    const dbU2 = await mockPrisma.user.findUnique({ where: { id: u2.user.id } });
+    assert.equal((dbU1?.chips ?? 0) + (dbU2?.chips ?? 0), 20000);
+    assert.notEqual(dbU1?.chips, 10000);
+
+    // Esperar reset automático (50ms)
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(lobby1.stage, 'WAITING');
+
+    // Salir ambos -> limpia lobby vacío
+    await s1.trigger('leave_lobby');
+    await s2.trigger('leave_lobby');
+    assert.equal(lobbyManager.getLobby('PK-TEST1'), undefined);
+
+    lobbyManager.deleteLobby(lobby2.id);
+    s1.disconnect();
+    s2.disconnect();
+  });
+
+  it('auto-resuelve turno de jugador desconectado en mitad de una mano', async () => {
+    const r1 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'DiscA', password: 'password123' }),
+    });
+    const u1 = (await r1.json()) as any;
+
+    const r2 = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'DiscB', password: 'password123' }),
+    });
+    const u2 = (await r2.json()) as any;
+
+    const lobby = lobbyManager.createLobby('PK-DISC1', 10, 20);
+    const s1 = await mockIo.connectClient('disc-1', u1.token);
+    const s2 = await mockIo.connectClient('disc-2', u2.token);
+
+    await s1.trigger('join_lobby', 'PK-DISC1');
+    await s2.trigger('join_lobby', 'PK-DISC1');
+    await s1.trigger('player_ready');
+    await s2.trigger('player_ready');
+
+    const turnPlayer = lobby.players[lobby.currentTurn];
+    const discSocket = turnPlayer.id === u1.user.id ? s1 : s2;
+    const staySocket = turnPlayer.id === u1.user.id ? s2 : s1;
+
+    // Desconexión en su turno -> auto-fold -> SHOWDOWN
+    await discSocket.trigger('disconnect');
+    assert.equal(lobby.stage, 'SHOWDOWN');
+
+    // Esperar reset y salir el jugador restante -> elimina sala
+    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(lobby.stage, 'WAITING');
+    assert.equal(lobby.players.length, 1);
+
+    await staySocket.trigger('leave_lobby');
+    assert.equal(lobbyManager.getLobby('PK-DISC1'), undefined);
+    staySocket.disconnect();
+  });
+});

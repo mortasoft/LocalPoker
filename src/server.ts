@@ -1,15 +1,16 @@
+import { config } from './config';
 import http from 'http';
 import { Server } from 'socket.io';
 import app from './app';
 import { setupSocketIO } from './socket/socketHandler';
 
-const PORT = process.env.PORT || 5090;
+const PORT = config.port;
 
 const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: '*',
+    origin: config.corsOrigin,
     methods: ['GET', 'POST'],
   },
 });

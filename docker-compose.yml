@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   poker-api:
     build: .
@@ -9,8 +7,9 @@ services:
       - "5090:5090"
     environment:
       - PORT=5090
-      - JWT_SECRET=secret-secreto-super-poker-docker-token
+      - JWT_SECRET=${JWT_SECRET:?Debe definir JWT_SECRET en .env o en el entorno}
       - DATABASE_URL=file:/usr/src/app/data/poker.db
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
       - NODE_ENV=production
     volumes:
       # Volumen para persistir la base de datos SQLite fuera del ciclo de vida del contenedor

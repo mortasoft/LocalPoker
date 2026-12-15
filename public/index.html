@@ -37,7 +37,7 @@
       border: 1px solid var(--panel-border); border-radius: 18px;
       padding: 16px 20px; box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); margin-bottom: 22px;
     }
-    .brand { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.5px; background: linear-gradient(90deg, #60a5fa, #a5b4fc, #34d399); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .brand { font-size: 1.4rem; font-weight: 800; letter-spacing: 0.5px; color: #f8fafc; }
     .brand small { display: block; font-size: 0.7rem; color: var(--muted); font-weight: 500; }
     .status { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
     .status-dot { width: 9px; height: 9px; border-radius: 50%; }
@@ -164,7 +164,7 @@
           <div style="text-align:center; margin:20px 0;">
             <span style="color:var(--muted); font-weight:700; font-size:0.7rem; display:block; margin-bottom:8px;">CARTAS COMUNITARIAS</span>
             <div id="community-cards" style="display:flex; gap:8px; justify-content:center; min-height:68px;">
-              <p style="color:#64748b; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>
+              <p style="color:#94a3b8; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>
             </div>
           </div>
 
@@ -230,12 +230,21 @@
     let socket = null;
     let currentLobbyId = null;
 
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     // Helper: log event
     function logEvent(type, data) {
       const logs = document.getElementById("event-logs");
       const item = document.createElement("div");
       item.className = "log-item";
-      item.innerHTML = `<span style="color:#6366f1;">[${new Date().toLocaleTimeString()}]</span> <span class="log-type">${type}</span>: ${JSON.stringify(data)}`;
+      item.innerHTML = `<span style="color:#6366f1;">[${escapeHtml(new Date().toLocaleTimeString())}]</span> <span class="log-type">${escapeHtml(type)}</span>: ${escapeHtml(JSON.stringify(data))}`;
       logs.appendChild(item);
       logs.scrollTop = logs.scrollHeight;
     }
@@ -307,17 +316,33 @@
 
     // REST: Listar salas
     async function fetchLobbies() {
+      if (!token) { alert("Primero haz login/registrar."); return; }
       try {
         const response = await fetch(`${API_URL}/api/lobbies`, {
           headers: { "Authorization": "Bearer " + token }
         });
         const lobbies = await response.json();
+        if (!response.ok) {
+          alert("Error: " + (lobbies.error || "No se pudieron listar las salas."));
+          return;
+        }
         const list = document.getElementById("lobbies-list");
         list.innerHTML = "";
+        if (!Array.isArray(lobbies) || lobbies.length === 0) {
+          list.innerHTML = `<p style="color:var(--muted); font-style:italic; text-align:center;">No hay salas activas.</p>`;
+          return;
+        }
         lobbies.forEach(lobby => {
           const item = document.createElement("div");
-          item.style.cssText = "padding:8px; margin-bottom:6px; border-radius:8px; border:1px solid rgba(99,102,241,0.1); background:rgba(7,11,20,0.6);";
-          item.innerHTML = `<strong style="color:#60a5fa;">${lobby.id}</strong> — SB: ${lobby.smallBlind} / BB: ${lobby.bigBlind} <button onclick="joinById('${lobby.id})" style="margin-left:8px; font-size:0.6rem; color:#34d399;">Unirse</button>`;
+          item.style.cssText = "padding:8px; margin-bottom:6px; border-radius:8px; border:1px solid rgba(99,102,241,0.1); background:rgba(7,11,20,0.6); display:flex; justify-content:space-between; align-items:center;";
+          const info = document.createElement("span");
+          info.innerHTML = `<strong style="color:#60a5fa;">${escapeHtml(lobby.id)}</strong> — SB: ${escapeHtml(lobby.smallBlind)} / BB: ${escapeHtml(lobby.bigBlind)} (${escapeHtml(lobby.playerCount)}/${escapeHtml(lobby.maxPlayers)})`;
+          const btn = document.createElement("button");
+          btn.textContent = "Unirse";
+          btn.style.cssText = "margin-left:8px; font-size:0.65rem; color:#34d399; background:transparent; border:1px solid rgba(52,211,153,0.35); border-radius:6px; padding:2px 8px; cursor:pointer;";
+          btn.addEventListener("click", () => joinById(lobby.id));
+          item.appendChild(info);
+          item.appendChild(btn);
           list.appendChild(item);
         });
       } catch (err) { alert("Error de red: " + err.message); }
@@ -332,7 +357,15 @@
     // Socket: conectarse y unirse a una sala
     function connectSocket() {
       if (!token) { alert("Primero haz login/registrar."); return; }
-      currentLobbyId = document.getElementById("lobby-id").value;
+      const lobbyId = document.getElementById("lobby-id").value.trim();
+      if (!lobbyId) { alert("Ingresa un ID de sala (PK-XXXX)."); return; }
+
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+      }
+
+      currentLobbyId = lobbyId;
       socket = io(API_URL, { transports: ["websocket"], auth: { token } });
 
       socket.on("connect", () => {
@@ -341,6 +374,13 @@
         logEvent("socket_connect", { id: socket.id });
         socket.emit("join_lobby", currentLobbyId);
         document.getElementById("active-room-title").textContent = "Sala " + currentLobbyId;
+      });
+
+      socket.on("connect_error", (err) => {
+        document.getElementById("connection-status").className = "status off";
+        document.getElementById("connection-status").innerHTML = `<span class="status-dot"></span> Desconectado`;
+        logEvent("connect_error", err.message);
+        alert("Error de conexión: " + err.message);
       });
 
       socket.on("disconnect", () => {
@@ -398,16 +438,22 @@
     }
 
     function leaveTable() {
-      if (socket) { socket.emit("leave_lobby"); }
+      if (socket) {
+        socket.emit("leave_lobby");
+        socket.disconnect();
+      }
       socket = null;
       currentLobbyId = null;
       document.getElementById("connection-status").className = "status off";
       document.getElementById("connection-status").innerHTML = `<span class="status-dot"></span> Desconectado`;
       document.getElementById("active-room-title").textContent = "";
       document.getElementById("players-grid").innerHTML = "";
-      document.getElementById("community-cards").innerHTML = `<p style="color:#64748b; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>`;
+      document.getElementById("community-cards").innerHTML = `<p style="color:#94a3b8; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>`;
       document.getElementById("showdown-panel").style.display = "none";
       document.getElementById("game-stage-badge").textContent = "Esperando Jugadores";
+      const readyBtn = document.getElementById("ready-btn");
+      readyBtn.textContent = "Listo (Ready)";
+      readyBtn.disabled = false;
       logEvent("leave_lobby", {});
     }
 
@@ -415,30 +461,28 @@
     const SUITS_MAP = { h: '♥', d: '♦', c: '♣', s: '♠' };
 
     function renderCard(shortStr) {
+      if (shortStr === "?") {
+        return `<div class="poker-card hidden">?</div>`;
+      }
       // shortStr looks like "10h", "Ks", "5d"
       const valStr = shortStr.slice(0, shortStr.length - 1);
       const suitChar = shortStr.slice(-1);
       const symbol = SUITS_MAP[suitChar] || "•";
       const isRed = (suitChar === "h" || suitChar === "d");
       const cls = isRed ? "poker-card red" : "poker-card";
-      return `<div class="${cls}"><span>${valStr}</span><span>${symbol}</span></div>`;
+      return `<div class="${cls}"><span>${escapeHtml(valStr)}</span><span>${escapeHtml(symbol)}</span></div>`;
     }
 
     function renderCommunityCards(cards) {
       const container = document.getElementById("community-cards");
       container.innerHTML = "";
       if (cards.length === 0) {
-        container.innerHTML = `<p style="color:#64748b; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>`;
+        container.innerHTML = `<p style="color:#94a3b8; font-style:italic; align-self:center; font-size:0.8rem;">Esperando inicio de ronda...</p>`;
         return;
       }
       cards.forEach(c => {
         container.insertAdjacentHTML("beforeend", renderCard(c));
       });
-    }
-
-    function renderPlayerSeat(p, isMe) {
-      // Determine badges based on dealer/sb/bb indices from the table state
-      return "";
     }
 
     // Main render of the whole table
@@ -463,16 +507,17 @@
       // Players grid
       const grid = document.getElementById("players-grid");
       grid.innerHTML = "";
-      data.players.forEach(p => {
+      data.players.forEach((p, idx) => {
         const isMe = p.id === currentUser?.id;
+        const isTurn = idx === data.currentTurn && data.stage !== "WAITING" && data.stage !== "SHOWDOWN";
         const seat = document.createElement("div");
-        seat.className = "seat" + (p.id === data.currentTurn && data.stage !== "WAITING" && data.stage !== "SHOWDOWN" ? " turn" : "");
+        seat.className = "seat" + (isTurn ? " turn" : "");
         // Badges
         let badges = "";
-        if (p.id === data.dealerIndex) badges += `<span class="seat-badge badge-d">D</span>`;
-        if (p.id === data.sbIndex) badges += `<span class="seat-badge badge-sb">SB</span>`;
-        if (p.id === data.bbIndex) badges += `<span class="seat-badge badge-bb">BB</span>`;
-        if (!p.isReady) badges += `<span class="seat-badge badge-off">OFF</span>`;
+        if (idx === data.dealerIndex) badges += `<span class="seat-badge badge-d">D</span>`;
+        if (idx === data.sbIndex) badges += `<span class="seat-badge badge-sb">SB</span>`;
+        if (idx === data.bbIndex) badges += `<span class="seat-badge badge-bb">BB</span>`;
+        if (!p.isReady && data.stage === "WAITING") badges += `<span class="seat-badge badge-off">NO LISTO</span>`;
         if (!p.isActive) badges += `<span class="seat-badge badge-off">INACT</span>`;
         if (p.isFolded) badges += `<span class="seat-badge badge-off">FOLD</span>`;
         if (p.isAllIn) badges += `<span class="seat-badge badge-off">ALLIN</span>`;
@@ -481,21 +526,32 @@
         let cardHtml = "";
         if (p.cards.length > 0) {
           cardHtml = p.cards.map(c => renderCard(c)).join("");
-        } else {
+        } else if (data.stage !== "WAITING") {
           cardHtml = `<div class="poker-card hidden">?</div><div class="poker-card hidden">?</div>`;
         }
 
+        const safeName = escapeHtml(p.username);
+        const lastActionText = p.lastAction ? escapeHtml(p.lastAction) : "—";
+
         seat.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-weight:700; color:#e2e8f0;">${isMe ? "TÚ" : p.username}</span>
+            <span style="font-weight:700; color:#e2e8f0;">${isMe ? `${safeName} (TÚ)` : safeName}</span>
             <span style="font-weight:700; color:#34d399;">${p.chips} fichas</span>
           </div>
           <div style="display:flex; gap:4px;">${badges}</div>
-          <div style="display:flex; gap:6px;">${cardHtml}</div>
-          <div style="font-size:0.6rem; color:var(--muted);">Apuesta actual: ${p.currentBet} | Total ronda: ${p.totalRoundBet} | Última: ${p.lastAction}</div>
+          <div style="display:flex; gap:6px; min-height:68px;">${cardHtml}</div>
+          <div style="font-size:0.6rem; color:var(--muted);">Apuesta actual: ${p.currentBet} | Total ronda: ${p.totalRoundBet} | Última: ${lastActionText}</div>
         `;
         grid.appendChild(seat);
       });
+
+      // Update Ready button state
+      const selfPlayer = data.players.find(p => p.id === currentUser?.id);
+      const readyBtn = document.getElementById("ready-btn");
+      if (selfPlayer) {
+        readyBtn.disabled = data.stage !== "WAITING";
+        readyBtn.textContent = selfPlayer.isReady ? "Cancelar Ready" : "Listo (Ready)";
+      }
 
       // Showdown panel
       const sp = document.getElementById("showdown-panel");
@@ -504,11 +560,11 @@
         sp.className = "showdown";
         let html = `<div class="winner">🏆 Ganadores: </div><ul style="font-size:0.7rem; color:#34d399;">`;
         data.showdownResults.winners.forEach(w => {
-          html += `<li><strong>${w.username}</strong> — ${w.amountWon} fichas — ${w.handName} — [${w.cards.join(" ")}]</li>`;
+          html += `<li><strong>${escapeHtml(w.username)}</strong> — ${w.amountWon} fichas — ${escapeHtml(w.handName)} — [${escapeHtml(w.cards.join(" "))}]</li>`;
         });
-        html += "</ul><div style='font-size:0.6rem; color:var(--muted); margin-top:10px;'>Manos mostradas:</div><ul style='font-size:0.6rem; color:#64748b;'>";
+        html += "</ul><div style='font-size:0.6rem; color:var(--muted); margin-top:10px;'>Manos mostradas:</div><ul style='font-size:0.6rem; color:#94a3b8;'>";
         data.showdownResults.allPlayerHands.forEach(h => {
-          html += `<li><strong>${h.username}</strong> — ${h.handName} — [${h.cards.join(" ")}]</li>`;
+          html += `<li><strong>${escapeHtml(h.username)}</strong> — ${escapeHtml(h.handName)} — [${escapeHtml(h.cards.join(" "))}]</li>`;
         });
         html += "</ul>";
         sp.innerHTML = html;
@@ -519,9 +575,12 @@
 
     function renderChat(data) {
       const box = document.getElementById("chat-messages");
+      const empty = box.querySelector("p");
+      if (empty) empty.remove();
+
       const msg = document.createElement("div");
       msg.className = "chat-msg";
-      msg.innerHTML = `<span class="chat-sender">${data.sender}</span><span class="chat-text">${data.text}</span><span class="chat-time">${new Date(data.timestamp).toLocaleTimeString()}</span>`;
+      msg.innerHTML = `<span class="chat-sender">${escapeHtml(data.sender)}</span><span class="chat-text">${escapeHtml(data.text)}</span><span class="chat-time">${escapeHtml(new Date(data.timestamp).toLocaleTimeString())}</span>`;
       box.appendChild(msg);
       box.scrollTop = box.scrollHeight;
     }

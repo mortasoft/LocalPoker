@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'secret-secreto-super-poker';
+import { config } from '../config';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -20,7 +19,7 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
   const token = authHeader.split(' ')[1];
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { id: string; username: string };
+    const decoded = jwt.verify(token, config.jwtSecret) as { id: string; username: string };
     req.user = decoded;
     next();
   } catch (err) {

@@ -56,7 +56,7 @@
     <!-- Header -->
     <header class="flex justify-between items-center bg-slate-900/80 backdrop-blur border border-slate-800 p-4 rounded-2xl shadow-xl">
       <div>
-        <h1 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-500">
+        <h1 class="text-2xl font-bold text-blue-400">
           🃏 LocalPoker API Tester
         </h1>
         <p class="text-xs text-slate-400">Cliente de pruebas para REST y WebSockets en tiempo real</p>
@@ -233,11 +233,20 @@
     let socket = null;
     let currentLobbyId = null;
 
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     // Helper functions
     function logEvent(type, data) {
       const logs = document.getElementById("event-logs");
       const item = document.createElement("div");
-      item.innerHTML = `<span class="text-indigo-400">[${new Date().toLocaleTimeString()}]</span> <span class="text-emerald-400 font-bold">${type}</span>: ${JSON.stringify(data)}`;
+      item.innerHTML = `<span class="text-indigo-400">[${escapeHtml(new Date().toLocaleTimeString())}]</span> <span class="text-emerald-400 font-bold">${escapeHtml(type)}</span>: ${escapeHtml(JSON.stringify(data))}`;
       logs.appendChild(item);
       logs.scrollTop = logs.scrollHeight;
     }
@@ -316,7 +325,7 @@
         container.innerHTML = "";
         
         if (lobbies.length === 0) {
-          container.innerHTML = `<p class="text-slate-500 italic text-center">No hay salas activas.</p>`;
+          container.innerHTML = `<p class="text-slate-400 italic text-center">No hay salas activas.</p>`;
           return;
         }
 
@@ -325,16 +334,17 @@
           item.className = "flex justify-between items-center bg-slate-950 p-2.5 rounded-lg border border-slate-800";
           item.innerHTML = `
             <div>
-              <span class="font-bold text-slate-300 text-sm">${l.id}</span>
-              <span class="text-[10px] text-slate-500 block">Ciegas: ${l.smallBlind}/${l.bigBlind}</span>
+              <span class="font-bold text-slate-300 text-sm">${escapeHtml(l.id)}</span>
+              <span class="text-[10px] text-slate-400 block">Ciegas: ${escapeHtml(l.smallBlind)}/${escapeHtml(l.bigBlind)}</span>
             </div>
             <div class="flex items-center gap-2">
-              <span class="text-xs text-slate-400">${l.playerCount}/${l.maxPlayers}</span>
-              <button onclick="selectLobby('${l.id}')" class="bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 rounded text-[10px] font-bold text-white">
+              <span class="text-xs text-slate-400">${escapeHtml(l.playerCount)}/${escapeHtml(l.maxPlayers)}</span>
+              <button class="bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1 rounded text-[10px] font-bold text-white">
                 Unirse
               </button>
             </div>
           `;
+          item.querySelector("button").addEventListener("click", () => selectLobby(l.id));
           container.appendChild(item);
         });
       } catch (err) {
@@ -434,7 +444,7 @@
       const commContainer = document.getElementById("community-cards-container");
       commContainer.innerHTML = "";
       if (state.communityCards.length === 0) {
-        commContainer.innerHTML = `<p class="text-slate-600 italic self-center text-sm">Esperando cartas...</p>`;
+        commContainer.innerHTML = `<p class="text-slate-400 italic self-center text-sm">Esperando cartas...</p>`;
       } else {
         state.communityCards.forEach(c => {
           commContainer.appendChild(createCardUI(c));
@@ -497,11 +507,11 @@
           <div class="flex justify-between items-start">
             <div>
               <div class="flex items-center gap-1.5">
-                <span class="font-bold text-sm ${p.isFolded ? 'line-through text-slate-500' : 'text-slate-200'}">${p.username}</span>
+                <span class="font-bold text-sm ${p.isFolded ? 'line-through text-slate-500' : 'text-slate-200'}">${escapeHtml(p.username)}</span>
                 ${p.isReady && state.stage === 'WAITING' ? '<span class="text-xs text-emerald-400 font-bold">✓ Listo</span>' : ''}
               </div>
               <span class="text-xs text-slate-400 font-semibold block">${p.chips} Fichas</span>
-              <span class="text-[10px] text-slate-500 block">Apuesta ronda: ${p.currentBet}</span>
+              <span class="text-[10px] text-slate-400 block">Apuesta ronda: ${p.currentBet}</span>
             </div>
             <div class="flex flex-col items-end gap-1">
               <div class="flex gap-1">${badgesHtml}</div>
@@ -553,8 +563,8 @@
       const suit = suitMap[suitCode] || { char: suitCode, isRed: false };
       cardEl.className = `poker-card ${suit.isRed ? 'red' : ''}`;
       cardEl.innerHTML = `
-        <span class="text-left text-sm leading-none">${val}</span>
-        <span class="text-right text-lg leading-none">${suit.char}</span>
+        <span class="text-left text-sm leading-none">${escapeHtml(val)}</span>
+        <span class="text-right text-lg leading-none">${escapeHtml(suit.char)}</span>
       `;
       return cardEl;
     }
@@ -604,9 +614,9 @@
       const item = document.createElement("div");
       item.className = "bg-slate-950 p-2 rounded-lg border border-slate-800/60";
       item.innerHTML = `
-        <span class="font-bold text-blue-400">${msg.sender}:</span>
-        <span class="text-slate-300 ml-1">${msg.text}</span>
-        <span class="text-[9px] text-slate-500 block text-right mt-0.5">${new Date(msg.timestamp).toLocaleTimeString()}</span>
+        <span class="font-bold text-blue-400">${escapeHtml(msg.sender)}:</span>
+        <span class="text-slate-300 ml-1">${escapeHtml(msg.text)}</span>
+        <span class="text-[9px] text-slate-400 block text-right mt-0.5">${escapeHtml(new Date(msg.timestamp).toLocaleTimeString())}</span>
       `;
       
       const empty = container.querySelector("p");

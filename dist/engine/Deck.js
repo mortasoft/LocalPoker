@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.Deck = void 0;
+const crypto_1 = require("crypto");
 const Card_1 = require("./Card");
 class Deck {
     cards = [];
@@ -19,9 +20,9 @@ class Deck {
         this.shuffle();
     }
     shuffle() {
-        // Fisher-Yates shuffle
+        // Fisher-Yates shuffle usando CSPRNG
         for (let i = this.cards.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
+            const j = (0, crypto_1.randomInt)(0, i + 1);
             [this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]];
         }
     }

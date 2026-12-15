@@ -1,15 +1,13 @@
+import { config } from './config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes';
 import lobbyRoutes from './routes/lobbyRoutes';
-
-dotenv.config();
 
 const app = express();
 
 app.use(cors({
-  origin: '*', // En producción restringir al origen de la app móvil/web
+  origin: config.corsOrigin, // En producción configurar CORS_ORIGIN
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

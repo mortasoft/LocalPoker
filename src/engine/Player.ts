@@ -34,6 +34,9 @@ export class Player {
   }
 
   bet(amount: number): number {
+    if (!Number.isInteger(amount) || amount < 0) {
+      throw new Error('Monto de apuesta inválido');
+    }
     if (amount > this.chips) {
       throw new Error(`Insufficient chips: requested ${amount}, has ${this.chips}`);
     }

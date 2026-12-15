@@ -1,4 +1,10 @@
 node_modules
+dist
+dev.db
+dev.db-journal
+*.db
+*.db-shm
+*.db-wal
 # Keep environment variables out of version control
 .env
 

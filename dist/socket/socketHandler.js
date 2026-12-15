@@ -6,24 +6,96 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.setupSocketIO = setupSocketIO;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const db_1 = require("../db");
+const config_1 = require("../config");
 const lobbyManager_1 = require("../engine/lobbyManager");
 const Player_1 = require("../engine/Player");
-const JWT_SECRET = process.env.JWT_SECRET || 'secret-secreto-super-poker';
-// Maps socket.id to metadata
-const socketData = new Map();
-function setupSocketIO(io) {
+const CHAT_MAX_MESSAGES = 5;
+const CHAT_WINDOW_MS = 5000;
+const CHAT_MAX_LENGTH = 500;
+function setupSocketIO(io, options = {}) {
+    const showdownResetMs = options.showdownResetMs ?? 12000;
+    // Encapsulated state per Socket.IO server instance
+    const socketData = new Map();
+    const userLobbyMap = new Map();
+    const resetTimers = new Map();
+    const chatTimestamps = new Map();
+    function clearResetTimer(lobbyId) {
+        const existing = resetTimers.get(lobbyId);
+        if (existing) {
+            clearTimeout(existing);
+            resetTimers.delete(lobbyId);
+        }
+    }
+    function cleanupLobbyIfEmpty(table) {
+        if (table.players.length === 0) {
+            clearResetTimer(table.id);
+            lobbyManager_1.lobbyManager.deleteLobby(table.id);
+        }
+    }
+    function processInactiveTurns(table) {
+        const maxSteps = Math.max(1, table.players.length * 4);
+        let steps = 0;
+        while (steps < maxSteps &&
+            table.stage !== 'WAITING' &&
+            table.stage !== 'SHOWDOWN' &&
+            table.currentTurn !== -1) {
+            const currentPlayer = table.players[table.currentTurn];
+            if (!currentPlayer || currentPlayer.isActive) {
+                break;
+            }
+            const canCheck = currentPlayer.currentBet === table.currentHighestBet;
+            const action = canCheck ? 'check' : 'fold';
+            table.executeAction(currentPlayer.id, action);
+            console.log(`Auto-acción para jugador desconectado ${currentPlayer.username}: ${action}`);
+            steps++;
+        }
+    }
+    async function handlePostActionState(table) {
+        if (table.stage === 'SHOWDOWN') {
+            await persistChips(table);
+            broadcastTableState(io, table, socketData);
+            clearResetTimer(table.id);
+            const timer = setTimeout(() => {
+                resetTableToWaiting(table);
+            }, showdownResetMs);
+            resetTimers.set(table.id, timer);
+        }
+        else {
+            broadcastTableState(io, table, socketData);
+        }
+    }
+    function resetTableToWaiting(table) {
+        resetTimers.delete(table.id);
+        if (table.stage !== 'SHOWDOWN') {
+            return;
+        }
+        const removedPlayers = table.resetToWaiting();
+        for (const p of removedPlayers) {
+            const tracked = userLobbyMap.get(p.id);
+            if (tracked && tracked.lobbyId === table.id) {
+                userLobbyMap.delete(p.id);
+            }
+        }
+        console.log(`Mesa ${table.id} reseteada a estado WAITING.`);
+        if (table.players.length === 0) {
+            cleanupLobbyIfEmpty(table);
+            return;
+        }
+        broadcastTableState(io, table, socketData);
+    }
     // Middleware to authenticate socket connections
     io.use((socket, next) => {
-        const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+        const rawToken = socket.handshake.auth?.token || socket.handshake.query?.token;
+        const token = typeof rawToken === 'string' ? rawToken : '';
         if (!token) {
             return next(new Error('Autenticación fallida: Token no proporcionado.'));
         }
         try {
-            const decoded = jsonwebtoken_1.default.verify(token, JWT_SECRET);
+            const decoded = jsonwebtoken_1.default.verify(token, config_1.config.jwtSecret);
             socket.user = decoded;
             next();
         }
-        catch (err) {
+        catch {
             return next(new Error('Autenticación fallida: Token inválido.'));
         }
     });
@@ -34,42 +106,68 @@ function setupSocketIO(io) {
         // 1. Join a lobby
         socket.on('join_lobby', async (lobbyId) => {
             try {
-                const table = lobbyManager_1.lobbyManager.getLobby(lobbyId);
+                if (typeof lobbyId !== 'string' || lobbyId.trim().length === 0) {
+                    socket.emit('error_message', 'ID de sala inválido.');
+                    return;
+                }
+                const cleanLobbyId = lobbyId.trim();
+                const table = lobbyManager_1.lobbyManager.getLobby(cleanLobbyId);
                 if (!table) {
                     socket.emit('error_message', 'La sala no existe.');
                     return;
                 }
-                // Check if player is already in this lobby (reconnecting)
+                // Prevent multi-table chip duplication
+                const existingSession = userLobbyMap.get(user.id);
+                if (existingSession && existingSession.lobbyId !== cleanLobbyId) {
+                    const otherTable = lobbyManager_1.lobbyManager.getLobby(existingSession.lobbyId);
+                    if (otherTable && otherTable.getPlayer(user.id)) {
+                        socket.emit('error_message', `Ya estás en la sala ${existingSession.lobbyId}. Sal de esa sala antes de unirte a otra.`);
+                        return;
+                    }
+                    userLobbyMap.delete(user.id);
+                }
+                // Disassociate stale socket if reconnecting from a new tab/connection
+                if (existingSession && existingSession.lobbyId === cleanLobbyId && existingSession.socketId !== socket.id) {
+                    const oldSocket = io.sockets.sockets.get(existingSession.socketId);
+                    if (oldSocket) {
+                        oldSocket.leave(cleanLobbyId);
+                    }
+                    socketData.set(existingSession.socketId, { userId: user.id, lobbyId: null });
+                }
                 let player = table.getPlayer(user.id);
                 if (player) {
                     player.isActive = true;
-                    console.log(`Jugador ${user.username} reconectó a la sala ${lobbyId}`);
+                    console.log(`Jugador ${user.username} reconectó a la sala ${cleanLobbyId}`);
                 }
                 else {
-                    // If table is full
                     if (table.players.length >= 8) {
                         socket.emit('error_message', 'La sala está llena.');
                         return;
                     }
-                    // Fetch fresh chips from database
                     const dbUser = await db_1.prisma.user.findUnique({ where: { id: user.id } });
-                    const chips = dbUser ? dbUser.chips : 10000;
-                    player = new Player_1.Player(user.id, user.username, chips);
+                    if (!dbUser) {
+                        socket.emit('error_message', 'Usuario no encontrado en base de datos.');
+                        return;
+                    }
+                    player = new Player_1.Player(user.id, user.username, dbUser.chips);
+                    // If joining mid-hand, sit out until next round
+                    if (table.stage !== 'WAITING') {
+                        player.isFolded = true;
+                    }
                     table.addPlayer(player);
-                    console.log(`Jugador ${user.username} se unió a la sala ${lobbyId}`);
+                    console.log(`Jugador ${user.username} se unió a la sala ${cleanLobbyId}`);
                 }
-                // Update socket association
-                socketData.set(socket.id, { userId: user.id, lobbyId });
-                socket.join(lobbyId);
-                // Broadcast updated state to all in lobby
-                broadcastTableState(io, table);
+                userLobbyMap.set(user.id, { lobbyId: cleanLobbyId, socketId: socket.id });
+                socketData.set(socket.id, { userId: user.id, lobbyId: cleanLobbyId });
+                socket.join(cleanLobbyId);
+                broadcastTableState(io, table, socketData);
             }
             catch (err) {
                 socket.emit('error_message', err.message || 'Error al unirse al lobby.');
             }
         });
         // 2. Player toggles ready
-        socket.on('player_ready', () => {
+        socket.on('player_ready', async () => {
             const metadata = socketData.get(socket.id);
             if (!metadata || !metadata.lobbyId) {
                 socket.emit('error_message', 'No estás en ninguna sala.');
@@ -78,28 +176,35 @@ function setupSocketIO(io) {
             const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
             if (!table)
                 return;
+            if (table.stage !== 'WAITING') {
+                socket.emit('error_message', 'No puedes cambiar el estado listo durante una partida en curso.');
+                return;
+            }
             const player = table.getPlayer(metadata.userId);
             if (!player)
                 return;
+            if (player.chips <= 0) {
+                socket.emit('error_message', 'No tienes fichas suficientes para jugar.');
+                return;
+            }
             player.isReady = !player.isReady;
             console.log(`Jugador ${player.username} marcó listura como: ${player.isReady}`);
-            // Check if we can auto-start game
-            // Start if all active players are ready AND there are >= 2 players
-            const activePlayers = table.players.filter(p => p.isActive);
-            const readyPlayers = activePlayers.filter(p => p.isReady);
-            if (activePlayers.length >= 2 && readyPlayers.length === activePlayers.length && table.stage === 'WAITING') {
+            const activePlayers = table.players.filter((p) => p.isActive);
+            const readyWithChips = activePlayers.filter((p) => p.isReady && p.chips > 0);
+            if (activePlayers.length >= 2 &&
+                readyWithChips.length === activePlayers.length &&
+                table.stage === 'WAITING') {
                 try {
                     table.startGame();
                     console.log(`Partida iniciada automáticamente en sala ${table.id}`);
-                    // Send custom event to each player with their pocket cards and broadcast full state
-                    sendPrivateCardsAndBroadcast(io, table);
+                    await handlePostActionState(table);
                 }
                 catch (err) {
                     io.to(table.id).emit('error_message', err.message || 'Error al iniciar la partida.');
                 }
             }
             else {
-                broadcastTableState(io, table);
+                broadcastTableState(io, table, socketData);
             }
         });
         // 3. Player actions (fold, check, call, raise)
@@ -109,143 +214,134 @@ function setupSocketIO(io) {
                 socket.emit('error_message', 'No estás en ninguna sala.');
                 return;
             }
+            if (!data || typeof data !== 'object' || typeof data.action !== 'string') {
+                socket.emit('error_message', 'Formato de acción inválido.');
+                return;
+            }
             const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
             if (!table)
                 return;
             try {
                 table.executeAction(metadata.userId, data.action, data.amount);
                 console.log(`Acción ejecutada: ${user.username} -> ${data.action} ${data.amount ?? ''}`);
-                // If game enters Showdown, we persist chips immediately and set a auto-reset timer
-                if (table.stage === 'SHOWDOWN') {
-                    await persistChips(table);
-                    sendPrivateCardsAndBroadcast(io, table);
-                    // Auto reset table back to WAITING stage after 12 seconds
-                    setTimeout(() => {
-                        resetTableToWaiting(io, table);
-                    }, 12000);
-                }
-                else {
-                    sendPrivateCardsAndBroadcast(io, table);
-                }
+                processInactiveTurns(table);
+                await handlePostActionState(table);
             }
             catch (err) {
                 socket.emit('error_message', err.message || 'Acción inválida.');
             }
         });
         // 4. Leave Lobby
-        socket.on('leave_lobby', () => {
-            handleUserLeave(io, socket);
+        socket.on('leave_lobby', async () => {
+            const metadata = socketData.get(socket.id);
+            if (!metadata || !metadata.lobbyId)
+                return;
+            const lobbyId = metadata.lobbyId;
+            const table = lobbyManager_1.lobbyManager.getLobby(lobbyId);
+            if (table) {
+                const player = table.getPlayer(metadata.userId);
+                if (player) {
+                    if (table.stage !== 'WAITING' && table.stage !== 'SHOWDOWN') {
+                        player.isActive = false;
+                        if (!player.isAllIn) {
+                            table.foldPlayer(player.id);
+                            processInactiveTurns(table);
+                            await handlePostActionState(table);
+                        }
+                        else {
+                            broadcastTableState(io, table, socketData);
+                        }
+                    }
+                    else {
+                        table.removePlayer(player.id);
+                        userLobbyMap.delete(player.id);
+                        cleanupLobbyIfEmpty(table);
+                        if (table.players.length > 0) {
+                            broadcastTableState(io, table, socketData);
+                        }
+                    }
+                }
+            }
+            socket.leave(lobbyId);
+            socketData.set(socket.id, { userId: metadata.userId, lobbyId: null });
         });
         // 5. Chat message
         socket.on('chat_message', (message) => {
             const metadata = socketData.get(socket.id);
             if (!metadata || !metadata.lobbyId)
                 return;
-            if (message && message.trim().length > 0) {
-                io.to(metadata.lobbyId).emit('chat_message', {
-                    sender: user.username,
-                    text: message.trim(),
-                    timestamp: Date.now(),
-                });
+            if (typeof message !== 'string')
+                return;
+            const trimmed = message.trim();
+            if (trimmed.length === 0 || trimmed.length > CHAT_MAX_LENGTH) {
+                if (trimmed.length > CHAT_MAX_LENGTH) {
+                    socket.emit('error_message', `El mensaje no puede exceder ${CHAT_MAX_LENGTH} caracteres.`);
+                }
+                return;
             }
+            const now = Date.now();
+            const recent = (chatTimestamps.get(user.id) || []).filter((ts) => now - ts < CHAT_WINDOW_MS);
+            if (recent.length >= CHAT_MAX_MESSAGES) {
+                socket.emit('error_message', 'Estás enviando mensajes demasiado rápido.');
+                return;
+            }
+            recent.push(now);
+            chatTimestamps.set(user.id, recent);
+            io.to(metadata.lobbyId).emit('chat_message', {
+                sender: user.username,
+                text: trimmed,
+                timestamp: now,
+            });
         });
-        socket.on('disconnect', () => {
+        socket.on('disconnect', async () => {
             console.log(`Cliente desconectado: ${user.username} (Socket: ${socket.id})`);
             const metadata = socketData.get(socket.id);
-            if (metadata && metadata.lobbyId) {
-                const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
-                if (table) {
-                    const player = table.getPlayer(metadata.userId);
-                    if (player) {
-                        // Mark inactive instead of instant remove, so they have a chance to reconnect
-                        player.isActive = false;
-                        console.log(`Jugador ${player.username} marcado como Inactivo.`);
-                        // If game is in WAITING, remove immediately
-                        if (table.stage === 'WAITING') {
-                            table.removePlayer(player.id);
-                            broadcastTableState(io, table);
-                        }
-                        else {
-                            // If it's active game and it's their turn, execute auto-fold/check to keep game moving
-                            if (table.currentTurn !== -1 && table.players[table.currentTurn].id === player.id) {
-                                try {
-                                    executeAutoAction(io, table, player);
-                                }
-                                catch (err) {
-                                    console.error('Error al auto-accionar jugador desconectado:', err);
-                                }
-                            }
-                            else {
-                                broadcastTableState(io, table);
-                            }
-                        }
-                    }
+            socketData.delete(socket.id);
+            if (!metadata || !metadata.lobbyId)
+                return;
+            // Ignore disconnect from an old socket replaced by reconnection
+            const currentSession = userLobbyMap.get(metadata.userId);
+            if (currentSession && currentSession.socketId !== socket.id) {
+                return;
+            }
+            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+            if (!table) {
+                userLobbyMap.delete(metadata.userId);
+                return;
+            }
+            const player = table.getPlayer(metadata.userId);
+            if (!player)
+                return;
+            if (table.stage === 'WAITING') {
+                table.removePlayer(player.id);
+                userLobbyMap.delete(player.id);
+                cleanupLobbyIfEmpty(table);
+                if (table.players.length > 0) {
+                    broadcastTableState(io, table, socketData);
                 }
             }
-            socketData.delete(socket.id);
+            else if (table.stage === 'SHOWDOWN') {
+                player.isActive = false;
+                console.log(`Jugador ${player.username} marcado como Inactivo en Showdown.`);
+                broadcastTableState(io, table, socketData);
+            }
+            else {
+                player.isActive = false;
+                console.log(`Jugador ${player.username} marcado como Inactivo.`);
+                try {
+                    processInactiveTurns(table);
+                    await handlePostActionState(table);
+                }
+                catch (err) {
+                    console.error('Error al auto-accionar jugador desconectado:', err);
+                }
+            }
         });
     });
 }
-function handleUserLeave(io, socket) {
-    const metadata = socketData.get(socket.id);
-    if (!metadata || !metadata.lobbyId)
-        return;
-    const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
-    if (table) {
-        const player = table.getPlayer(metadata.userId);
-        if (player) {
-            // If game is active, we just mark inactive (retaining chips/fold state), they can fold or run out
-            if (table.stage !== 'WAITING' && table.stage !== 'SHOWDOWN') {
-                player.isActive = false;
-                player.isFolded = true;
-                // If it was their turn, auto advance
-                if (table.currentTurn !== -1 && table.players[table.currentTurn].id === player.id) {
-                    executeAutoAction(io, table, player);
-                }
-                else {
-                    // If betting is complete due to their fold
-                    if (table.isBettingRoundComplete()) {
-                        table.advanceStage(); // call internal advance stage
-                        if (table.stage === 'SHOWDOWN') {
-                            persistChips(table).then(() => {
-                                sendPrivateCardsAndBroadcast(io, table);
-                                setTimeout(() => resetTableToWaiting(io, table), 12000);
-                            });
-                            return;
-                        }
-                    }
-                    sendPrivateCardsAndBroadcast(io, table);
-                }
-            }
-            else {
-                table.removePlayer(player.id);
-                broadcastTableState(io, table);
-            }
-        }
-    }
-    socket.leave(metadata.lobbyId);
-    socketData.set(socket.id, { userId: metadata.userId, lobbyId: null });
-}
-function executeAutoAction(io, table, player) {
-    // If player can check, check. Otherwise, fold.
-    const canCheck = player.currentBet === table.currentHighestBet;
-    const action = canCheck ? 'check' : 'fold';
-    table.executeAction(player.id, action);
-    console.log(`Auto-acción para jugador desconectado ${player.username}: ${action}`);
-    if (table.stage === 'SHOWDOWN') {
-        persistChips(table).then(() => {
-            sendPrivateCardsAndBroadcast(io, table);
-            setTimeout(() => resetTableToWaiting(io, table), 12000);
-        });
-    }
-    else {
-        sendPrivateCardsAndBroadcast(io, table);
-    }
-}
 async function persistChips(table) {
-    // Loguear detalles del showdown en la consola del servidor
     console.log(`\n================ SHOWDOWN EN MESA: ${table.id} ================`);
-    console.log(`Cartas Comunitarias: ${table.communityCards.map(c => c.toString()).join(' ')}`);
+    console.log(`Cartas Comunitarias: ${table.communityCards.map((c) => c.toString()).join(' ')}`);
     if (table.showdownResults) {
         console.log(`Ganadores:`);
         for (const w of table.showdownResults.winners) {
@@ -258,36 +354,14 @@ async function persistChips(table) {
     }
     console.log(`=============================================================\n`);
     try {
-        for (const player of table.players) {
-            await db_1.prisma.user.update({
-                where: { id: player.id },
-                data: { chips: player.chips },
-            });
-        }
+        await db_1.prisma.$transaction(table.players.map((player) => db_1.prisma.user.updateMany({
+            where: { id: player.id },
+            data: { chips: player.chips },
+        })));
         console.log(`Fichas actualizadas en base de datos para la mesa ${table.id}`);
     }
     catch (err) {
         console.error('Error al persistir fichas en BD:', err);
-    }
-}
-function resetTableToWaiting(io, table) {
-    // If stage is still Showdown, we reset
-    if (table.stage === 'SHOWDOWN') {
-        table.stage = 'WAITING';
-        table.communityCards = [];
-        table.showdownResults = null;
-        // Remove players who disconnected (isActive === false)
-        const toRemove = table.players.filter(p => !p.isActive);
-        for (const p of toRemove) {
-            table.removePlayer(p.id);
-        }
-        // Reset player states
-        for (const p of table.players) {
-            p.resetForNewRound();
-            p.isReady = false; // require ready again
-        }
-        console.log(`Mesa ${table.id} reseteada a estado WAITING.`);
-        broadcastTableState(io, table);
     }
 }
 /**
@@ -297,7 +371,7 @@ function getMaskedTableState(table, recipientUserId) {
     return {
         id: table.id,
         stage: table.stage,
-        communityCards: table.communityCards.map(c => c.toShortString()),
+        communityCards: table.communityCards.map((c) => c.toShortString()),
         pot: table.getTotalPot(),
         currentHighestBet: table.currentHighestBet,
         minRaise: table.minRaise,
@@ -306,10 +380,9 @@ function getMaskedTableState(table, recipientUserId) {
         bbIndex: table.bbIndex,
         currentTurn: table.currentTurn,
         showdownResults: table.showdownResults,
-        players: table.players.map(p => {
+        players: table.players.map((p) => {
             const isSelf = p.id === recipientUserId;
-            // Show cards if it is self OR if we are in showdown and player hasn't folded
-            const showCards = isSelf || (table.stage === 'SHOWDOWN' && !p.isFolded);
+            const showCards = isSelf || (table.stage === 'SHOWDOWN' && !table.wasWonByFold && !p.isFolded);
             return {
                 id: p.id,
                 username: p.username,
@@ -321,14 +394,16 @@ function getMaskedTableState(table, recipientUserId) {
                 isReady: p.isReady,
                 isActive: p.isActive,
                 lastAction: p.lastAction,
-                cards: showCards ? p.cards.map(c => c.toShortString()) : (p.cards.length > 0 ? ['?', '?'] : []),
+                cards: showCards
+                    ? p.cards.map((c) => c.toShortString())
+                    : p.cards.length > 0
+                        ? ['?', '?']
+                        : [],
             };
         }),
     };
 }
-function broadcastTableState(io, table) {
-    // We send customized state to each socket in the room so cards are masked
-    // Get all sockets currently in this room
+function broadcastTableState(io, table, socketData) {
     const socketsInRoom = io.sockets.adapter.rooms.get(table.id);
     if (!socketsInRoom)
         return;
@@ -342,7 +417,4 @@ function broadcastTableState(io, table) {
             }
         }
     }
-}
-function sendPrivateCardsAndBroadcast(io, table) {
-    broadcastTableState(io, table);
 }
