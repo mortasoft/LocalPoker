@@ -8,6 +8,10 @@ import lobbyRoutes from './routes/lobbyRoutes';
 
 const app = express();
 
+if (config.trustProxy) {
+  app.set('trust proxy', 1);
+}
+
 app.use(cors({
   origin: config.corsOrigin, // En producción configurar CORS_ORIGIN
 }));

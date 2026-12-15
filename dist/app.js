@@ -11,6 +11,9 @@ const cors_1 = __importDefault(require("cors"));
 const authRoutes_1 = __importDefault(require("./routes/authRoutes"));
 const lobbyRoutes_1 = __importDefault(require("./routes/lobbyRoutes"));
 const app = (0, express_1.default)();
+if (config_1.config.trustProxy) {
+    app.set('trust proxy', 1);
+}
 app.use((0, cors_1.default)({
     origin: config_1.config.corsOrigin, // En producción configurar CORS_ORIGIN
 }));

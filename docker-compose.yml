@@ -1,19 +1,28 @@
 services:
-  poker-api:
-    build: .
-    container_name: poker-api-server
-    restart: always
+  localpoker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: localpoker
+    init: true
+    restart: unless-stopped
     ports:
-      - "5090:5090"
+      - "${APP_PORT:-5090}:5090"
     environment:
-      - PORT=5090
-      - JWT_SECRET=${JWT_SECRET:?Debe definir JWT_SECRET en .env o en el entorno}
-      - DATABASE_URL=file:/usr/src/app/data/poker.db
-      - CORS_ORIGIN=${CORS_ORIGIN:-*}
-      - NODE_ENV=production
+      NODE_ENV: production
+      PORT: 5090
+      DATABASE_URL: file:/usr/src/app/data/poker.db
+      JWT_SECRET: ${JWT_SECRET:?Debe definir JWT_SECRET en .env o en el entorno}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
     volumes:
       # Volumen para persistir la base de datos SQLite fuera del ciclo de vida del contenedor
       - poker_data:/usr/src/app/data
+    healthcheck:
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:5090/health').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))" ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   poker_data:

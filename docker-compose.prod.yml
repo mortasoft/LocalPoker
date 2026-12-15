@@ -1,0 +1,42 @@
+services:
+  localpoker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: localpoker
+    init: true
+    expose:
+      - "5090"
+    environment:
+      NODE_ENV: production
+      PORT: 5090
+      TRUST_PROXY: "true"
+      DATABASE_URL: file:/usr/src/app/data/poker.db
+      JWT_SECRET: ${JWT_SECRET:?Debe definir JWT_SECRET en .env o en el entorno}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+    volumes:
+      - poker_data:/usr/src/app/data
+    networks:
+      - default
+      - npm-network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5090/health').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  npm-network:
+    external: true
+
+volumes:
+  poker_data:
+    driver: local

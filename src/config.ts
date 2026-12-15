@@ -36,4 +36,5 @@ export const config = {
   jwtSecret,
   corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
   databaseUrl: process.env.DATABASE_URL || 'file:./dev.db',
+  trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
 };

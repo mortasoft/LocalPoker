@@ -254,18 +254,31 @@ El proyecto está completamente preparado para ejecutarse dentro de un contenedo
 
 ### Pasos para iniciar con Docker Compose:
 
-1.  **Construir y levantar el contenedor**:
+1.  **Configurar variables de entorno** (crea `.env` con un `JWT_SECRET` seguro):
+    ```bash
+    cp .env.example .env
+    ```
+2.  **Construir y levantar el contenedor** (`localpoker`):
     ```bash
     docker compose up -d --build
     ```
-2.  **Ver logs del servidor en tiempo real**:
+3.  **Abrir la aplicación**:
+    Accede a `http://localhost:5090` (sirve el frontend React + Phaser 3 junto con la API REST y WebSockets).
+4.  **Ver logs del servidor en tiempo real**:
     ```bash
-    docker compose logs -f
+    docker compose logs -f localpoker
     ```
-3.  **Detener el servidor**:
+5.  **Detener el servidor**:
     ```bash
     docker compose down
     ```
 
 Al arrancar, el contenedor ejecuta automáticamente `npx prisma migrate deploy` para asegurar que el archivo de base de datos SQLite (`poker.db`) dentro del volumen de Docker esté al día con el último esquema.
+
+### Producción detrás de Reverse Proxy (Nginx Proxy Manager)
+El archivo `docker-compose.prod.yml` expone el servicio en el puerto interno `5090` dentro de la red externa `npm-network` con `TRUST_PROXY=true`:
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+En Nginx Proxy Manager, apunta al host `localpoker` puerto `5090` y activa **Websockets Support**.
 

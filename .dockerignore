@@ -1,0 +1,16 @@
+node_modules
+client/node_modules
+dist
+client/dist
+.git
+.gitignore
+.env
+.env.*
+dev.db
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.log
+tests
+data
