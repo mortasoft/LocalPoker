@@ -29,8 +29,14 @@ export const PhaserTableCanvas: React.FC<PhaserTableCanvasProps> = ({ tableState
     const scene = new PokerTableScene(dpr);
     sceneRef.current = scene;
 
+    // On mobile, some Android GPUs/drivers fail to upload Phaser's runtime-generated
+    // CanvasTextures (cards, chips, text) in WebGL, leaving them transparent while the
+    // rest of the scene (table, graphics) renders fine. The Canvas renderer draws those
+    // textures directly and is more than enough for this scene's lightweight 2D content.
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
     const game = new Phaser.Game({
-      type: Phaser.AUTO,
+      type: isMobile ? Phaser.CANVAS : Phaser.AUTO,
       parent,
       width: Math.round(cssW * dpr),
       height: Math.round(cssH * dpr),
