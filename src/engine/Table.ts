@@ -38,6 +38,7 @@ export class Table {
   public startingChips: number;
   public allowRebuy: boolean;
   public isPrivate: boolean;
+  public departedChips: Map<string, number> = new Map();
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
   public turnDeadline: number | null = null;
@@ -102,6 +103,7 @@ export class Table {
     const idx = this.players.findIndex((p) => p.id === playerId);
     if (idx === -1) return;
 
+    this.departedChips.set(playerId, this.players[idx].chips);
     const wasTurn = this.currentTurn === idx;
     this.players.splice(idx, 1);
 

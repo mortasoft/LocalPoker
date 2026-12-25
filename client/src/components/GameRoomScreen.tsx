@@ -81,6 +81,23 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [preAction, setPreAction] = useState<PreAction>(null);
   const [dismissedShowdownSeq, setDismissedShowdownSeq] = useState<number | null>(null);
+  const [floatingChat, setFloatingChat] = useState<ChatMessage[]>([]);
+  const lastSeenMsgCountRef = useRef(messages.length);
+
+  useEffect(() => {
+    if (messages.length > lastSeenMsgCountRef.current) {
+      const newMsgs = messages.slice(lastSeenMsgCountRef.current);
+      if (!chatOpen) {
+        setFloatingChat((prev) => [...prev, ...newMsgs].slice(-3));
+        newMsgs.forEach((msg) => {
+          setTimeout(() => {
+            setFloatingChat((prev) => prev.filter((m) => m.id !== msg.id));
+          }, 4000);
+        });
+      }
+    }
+    lastSeenMsgCountRef.current = messages.length;
+  }, [messages, chatOpen]);
 
   useEffect(() => {
     if (tableState?.stage !== 'SHOWDOWN') {
@@ -438,6 +455,21 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
           <main className="flex-1 relative min-h-0 min-w-0">
             <PhaserTableCanvas tableState={tableState} myUserId={myUserId} />
             <FloatingReactions socket={socket} />
+
+            {/* Mobile floating chat toasts */}
+            {!chatOpen && floatingChat.length > 0 && (
+              <div className="sm:hidden pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 w-[min(90%,360px)] flex flex-col gap-1.5">
+                {floatingChat.map((msg, idx) => (
+                  <div
+                    key={msg.id ?? `${msg.sender}-${idx}`}
+                    className="rounded-xl bg-ink-950/85 backdrop-blur-md border border-gold-400/25 px-3 py-1.5 shadow-lg animate-pop-in text-xs text-stone-100 truncate"
+                  >
+                    <span className="font-bold text-gold-300 mr-1.5">{msg.sender}:</span>
+                    <span>{msg.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Showdown banner */}
             {!showdownOpen && winners.length > 0 && isPortrait && !isDesktop && (

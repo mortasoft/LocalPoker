@@ -301,7 +301,11 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
                 return;
               }
             }
-            const startingChips = table.startingChips;
+            const savedChips = table.departedChips.get(user.id);
+            const startingChips = savedChips !== undefined ? savedChips : table.startingChips;
+            if (savedChips !== undefined) {
+              table.departedChips.delete(user.id);
+            }
 
             player = new Player(
               user.id,

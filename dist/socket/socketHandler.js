@@ -274,10 +274,6 @@ function setupSocketIO(io, options = {}) {
             const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
             if (!table)
                 return;
-            if (!table.allowRebuy) {
-                socket.emit('error_message', 'Esta mesa no permite recargar fichas.');
-                return;
-            }
             if (table.stage !== 'WAITING') {
                 socket.emit('error_message', 'No puedes cambiar el estado listo durante una partida en curso.');
                 return;
