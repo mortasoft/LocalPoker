@@ -19,23 +19,27 @@ class Table {
     smallBlindAmount;
     bigBlindAmount;
     showWinProbability;
+    startingChips;
+    allowRebuy;
     hasActedMap = new Map();
     wasWonByFold = false;
     turnDeadline = null;
-    turnDurationMs = 30_000;
+    turnDurationMs = 0;
     eventSeq = 0;
     lastEvent = null;
     lastActionSummary = null;
     cannotRaiseSet = new Set();
     // Showdown result details to send to client
     showdownResults = null;
-    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = 30_000, showWinProbability = true) {
+    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = null, showWinProbability = true, startingChips = 10_000, allowRebuy = true) {
         this.id = id;
         this.deck = new Deck_1.Deck();
         this.smallBlindAmount = smallBlind;
         this.bigBlindAmount = bigBlind;
         this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
         this.showWinProbability = showWinProbability;
+        this.startingChips = startingChips > 0 ? Math.floor(startingChips) : 10_000;
+        this.allowRebuy = allowRebuy;
     }
     addPlayer(player) {
         if (this.players.find((p) => p.id === player.id)) {

@@ -877,4 +877,46 @@ describe('REST API & Socket.io Integration', () => {
     s2.disconnect();
     assert.equal(lobbyManager.getLobby('NOTIM'), undefined);
   });
+
+  it('respeta la opción allowRebuy: false en API y rechaza player_rebuy', async () => {
+    const g1 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'NoRebuyPlayer' }),
+      })
+    ).json()) as any;
+
+    const createRes = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${g1.token}`,
+      },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, allowRebuy: false }),
+    });
+    assert.equal(createRes.status, 201);
+    const created = (await createRes.json()) as any;
+    assert.equal(created.lobby.allowRebuy, false);
+
+    const noRebuyIo = new MockServer();
+    setupSocketIO(noRebuyIo as any, { showdownResetMs: 50, disconnectGraceMs: 0 });
+    const s1 = await noRebuyIo.connectClient('nr-1', g1.token);
+
+    await s1.trigger('join_lobby', created.lobby.id);
+    const lobby = lobbyManager.getLobby(created.lobby.id)!;
+    assert.equal(lobby.allowRebuy, false);
+
+    const player = lobby.getPlayer(g1.user.id)!;
+    player.chips = 0;
+
+    await s1.trigger('player_rebuy');
+    const lastError = s1.emitted.filter((e) => e.event === 'error_message').pop();
+    assert.equal(lastError?.payload, 'Esta mesa no permite recargar fichas.');
+    assert.equal(player.chips, 0);
+
+    await s1.trigger('leave_lobby');
+    s1.disconnect();
+    assert.equal(lobbyManager.getLobby(created.lobby.id), undefined);
+  });
 });

@@ -36,6 +36,7 @@ export class Table {
   public bigBlindAmount: number;
   public showWinProbability: boolean;
   public startingChips: number;
+  public allowRebuy: boolean;
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
   public turnDeadline: number | null = null;
@@ -75,7 +76,8 @@ export class Table {
     bigBlind = 20,
     turnDurationMs: number | null = null,
     showWinProbability = true,
-    startingChips = 10_000
+    startingChips = 10_000,
+    allowRebuy = true
   ) {
     this.deck = new Deck();
     this.smallBlindAmount = smallBlind;
@@ -83,6 +85,7 @@ export class Table {
     this.turnDurationMs = turnDurationMs && turnDurationMs > 0 ? turnDurationMs : 0;
     this.showWinProbability = showWinProbability;
     this.startingChips = startingChips > 0 ? Math.floor(startingChips) : 10_000;
+    this.allowRebuy = allowRebuy;
   }
 
   addPlayer(player: Player): void {

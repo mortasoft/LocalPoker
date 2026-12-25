@@ -107,7 +107,8 @@ export async function createLobby(
   bigBlind: number,
   turnTimerSeconds: number | null = null,
   showWinProbability: boolean = true,
-  startingChips: number = 10000
+  startingChips: number = 10000,
+  allowRebuy: boolean = true
 ): Promise<{ lobby: LobbySummary }> {
   return requestJson<{ lobby: LobbySummary }>('/api/lobbies', {
     method: 'POST',
@@ -121,6 +122,7 @@ export async function createLobby(
       turnTimerSeconds,
       showWinProbability,
       startingChips,
+      allowRebuy,
     }),
   });
 }

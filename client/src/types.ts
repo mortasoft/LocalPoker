@@ -24,6 +24,7 @@ export interface LobbySummary {
   startingChips?: number;
   turnTimerSeconds?: number | null;
   showWinProbability?: boolean;
+  allowRebuy?: boolean;
   stage: GameStage;
 }
 
@@ -84,6 +85,7 @@ export interface TableState {
   bigBlind: number;
   startingChips?: number;
   showWinProbability?: boolean;
+  allowRebuy?: boolean;
   stage: GameStage;
   communityCards: string[];
   pot: number;

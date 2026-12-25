@@ -7,7 +7,10 @@ const lobbyManager_1 = require("../engine/lobbyManager");
 const MAX_BLIND_AMOUNT = 1_000_000;
 const MIN_TURN_SECONDS = 5;
 const MAX_TURN_SECONDS = 300;
-const DEFAULT_TURN_SECONDS = 30;
+const DEFAULT_TURN_SECONDS = null;
+const DEFAULT_STARTING_CHIPS = 10_000;
+const MIN_STARTING_CHIPS = 100;
+const MAX_STARTING_CHIPS = 10_000_000;
 const ROOM_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 function parseTurnTimerSeconds(value) {
     if (value === undefined) {
@@ -35,9 +38,9 @@ function parseTurnTimerSeconds(value) {
     }
     return { ok: false };
 }
-function parseStrictPositiveInt(value) {
+function parseStrictPositiveInt(value, max = MAX_BLIND_AMOUNT) {
     if (typeof value === 'number') {
-        if (!Number.isInteger(value) || value <= 0 || value > MAX_BLIND_AMOUNT) {
+        if (!Number.isInteger(value) || value <= 0 || value > max) {
             return null;
         }
         return value;
@@ -48,7 +51,7 @@ function parseStrictPositiveInt(value) {
             return null;
         }
         const parsed = Number(trimmed);
-        if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > MAX_BLIND_AMOUNT) {
+        if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > max) {
             return null;
         }
         return parsed;
@@ -72,7 +75,7 @@ function listLobbies(req, res) {
     res.json(lobbies);
 }
 function createLobby(req, res) {
-    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability } = req.body ?? {};
+    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy } = req.body ?? {};
     const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
     const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
     let sb = 10;
@@ -126,6 +129,28 @@ function createLobby(req, res) {
         }
         parsedShowWinProb = showWinProbability;
     }
+    let parsedAllowRebuy = true;
+    if (allowRebuy !== undefined) {
+        if (typeof allowRebuy !== 'boolean') {
+            res.status(400).json({
+                error: 'allowRebuy debe ser un valor booleano.',
+            });
+            return;
+        }
+        parsedAllowRebuy = allowRebuy;
+    }
+    const minChips = Math.max(MIN_STARTING_CHIPS, bb);
+    let parsedStartingChips = Math.max(DEFAULT_STARTING_CHIPS, bb);
+    if (startingChips !== undefined && startingChips !== null && startingChips !== '') {
+        const parsed = parseStrictPositiveInt(startingChips, MAX_STARTING_CHIPS);
+        if (parsed === null || parsed < minChips) {
+            res.status(400).json({
+                error: `El saldo inicial debe ser un entero entre ${minChips} y ${MAX_STARTING_CHIPS}.`,
+            });
+            return;
+        }
+        parsedStartingChips = parsed;
+    }
     const roomCode = generateUniqueRoomCode();
     if (!roomCode) {
         res.status(503).json({
@@ -135,15 +160,17 @@ function createLobby(req, res) {
     }
     const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
     try {
-        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb);
+        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy);
         res.status(201).json({
             message: 'Sala creada con éxito.',
             lobby: {
                 id: table.id,
                 smallBlind: table.smallBlindAmount,
                 bigBlind: table.bigBlindAmount,
+                startingChips: table.startingChips,
                 turnTimerSeconds: parsedTimer.seconds,
                 showWinProbability: table.showWinProbability,
+                allowRebuy: table.allowRebuy,
                 playerCount: 0,
                 maxPlayers: 8,
                 stage: table.stage,

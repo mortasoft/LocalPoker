@@ -340,6 +340,11 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
       const table = lobbyManager.getLobby(metadata.lobbyId);
       if (!table) return;
 
+      if (!table.allowRebuy) {
+        socket.emit('error_message', 'Esta mesa no permite recargar fichas.');
+        return;
+      }
+
       if (table.stage !== 'WAITING') {
         socket.emit('error_message', 'No puedes cambiar el estado listo durante una partida en curso.');
         return;
@@ -386,6 +391,11 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
 
       const table = lobbyManager.getLobby(metadata.lobbyId);
       if (!table) return;
+
+      if (!table.allowRebuy) {
+        socket.emit('error_message', 'Esta mesa no permite recargar fichas.');
+        return;
+      }
 
       if (table.stage !== 'WAITING') {
         socket.emit('error_message', 'Solo puedes recargar fichas entre manos.');
@@ -674,6 +684,7 @@ function getMaskedTableState(table: Table, recipientUserId: string) {
     bigBlind: table.bigBlindAmount,
     startingChips: table.startingChips,
     showWinProbability: table.showWinProbability,
+    allowRebuy: table.allowRebuy,
     stage: table.stage,
     communityCards: table.communityCards.map((c) => c.toShortString()),
     pot: table.getTotalPot(),

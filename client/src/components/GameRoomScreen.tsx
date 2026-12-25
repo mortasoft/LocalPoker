@@ -578,17 +578,23 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                         </button>
                       )}
                       {me && me.chips <= 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundFX.playRebuy();
-                            socket?.emit('player_rebuy');
-                          }}
-                          className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}
-                        >
-                          <Coins className="w-4 h-4 text-gold-300" />
-                          Recargar {formatChips(tableState?.startingChips ?? 10000)}
-                        </button>
+                        tableState?.allowRebuy !== false ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundFX.playRebuy();
+                              socket?.emit('player_rebuy');
+                            }}
+                            className={`btn btn-onyx flex-1 sm:flex-none px-4 ${btnH} text-sm`}
+                          >
+                            <Coins className="w-4 h-4 text-gold-300" />
+                            Recargar {formatChips(tableState?.startingChips ?? 10000)}
+                          </button>
+                        ) : (
+                          <span className="text-xs font-semibold text-amber-300/90 px-3 py-2 rounded-xl vip-inset text-center">
+                            Sin recargas en esta mesa
+                          </span>
+                        )
                       )}
                       <button
                         type="button"

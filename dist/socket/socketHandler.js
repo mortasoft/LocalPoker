@@ -239,15 +239,14 @@ function setupSocketIO(io, options = {}) {
                         socket.emit('error_message', 'La sala está llena.');
                         return;
                     }
-                    let startingChips = 10000;
                     if (!user.isGuest && !user.id.startsWith('guest_')) {
                         const dbUser = await db_1.prisma.user.findUnique({ where: { id: user.id } });
                         if (!dbUser) {
                             socket.emit('error_message', 'Usuario no encontrado en base de datos.');
                             return;
                         }
-                        startingChips = dbUser.chips;
                     }
+                    const startingChips = table.startingChips;
                     player = new Player_1.Player(user.id, user.username, startingChips, requestedColor, requestedIcon);
                     // If joining mid-hand, sit out until next round
                     if (table.stage !== 'WAITING') {
@@ -275,6 +274,10 @@ function setupSocketIO(io, options = {}) {
             const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
             if (!table)
                 return;
+            if (!table.allowRebuy) {
+                socket.emit('error_message', 'Esta mesa no permite recargar fichas.');
+                return;
+            }
             if (table.stage !== 'WAITING') {
                 socket.emit('error_message', 'No puedes cambiar el estado listo durante una partida en curso.');
                 return;
@@ -316,6 +319,10 @@ function setupSocketIO(io, options = {}) {
             const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
             if (!table)
                 return;
+            if (!table.allowRebuy) {
+                socket.emit('error_message', 'Esta mesa no permite recargar fichas.');
+                return;
+            }
             if (table.stage !== 'WAITING') {
                 socket.emit('error_message', 'Solo puedes recargar fichas entre manos.');
                 return;
@@ -327,12 +334,13 @@ function setupSocketIO(io, options = {}) {
                 socket.emit('error_message', 'Solo puedes recargar cuando te quedas sin fichas.');
                 return;
             }
-            player.chips = 10000;
+            const rebuyAmount = table.startingChips;
+            player.chips = rebuyAmount;
             if (!user.isGuest && !user.id.startsWith('guest_')) {
                 try {
                     await db_1.prisma.user.updateMany({
                         where: { id: user.id },
-                        data: { chips: 10000 },
+                        data: { chips: rebuyAmount },
                     });
                 }
                 catch (err) {
@@ -564,7 +572,9 @@ function getMaskedTableState(table, recipientUserId) {
         id: table.id,
         smallBlind: table.smallBlindAmount,
         bigBlind: table.bigBlindAmount,
+        startingChips: table.startingChips,
         showWinProbability: table.showWinProbability,
+        allowRebuy: table.allowRebuy,
         stage: table.stage,
         communityCards: table.communityCards.map((c) => c.toShortString()),
         pot: table.getTotalPot(),

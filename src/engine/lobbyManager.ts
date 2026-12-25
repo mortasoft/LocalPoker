@@ -9,7 +9,8 @@ class LobbyManager {
     bigBlind: number = 20,
     turnDurationMs: number | null = null,
     showWinProbability: boolean = true,
-    startingChips: number = 10_000
+    startingChips: number = 10_000,
+    allowRebuy: boolean = true
   ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
@@ -20,7 +21,8 @@ class LobbyManager {
       bigBlind,
       turnDurationMs,
       showWinProbability,
-      startingChips
+      startingChips,
+      allowRebuy
     );
     this.lobbies.set(id, table);
     return table;
@@ -40,6 +42,7 @@ class LobbyManager {
       startingChips: table.startingChips,
       turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
       showWinProbability: table.showWinProbability,
+      allowRebuy: table.allowRebuy,
       stage: table.stage,
     }));
   }

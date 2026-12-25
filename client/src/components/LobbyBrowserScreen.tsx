@@ -21,7 +21,8 @@ interface LobbyBrowserScreenProps {
     bigBlind: number,
     turnTimerSeconds: number | null,
     showWinProbability: boolean,
-    startingChips: number
+    startingChips: number,
+    allowRebuy: boolean
   ) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
@@ -80,6 +81,7 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [turnSeconds, setTurnSeconds] = useState(30);
   const [showWinProbability, setShowWinProbability] = useState(true);
+  const [allowRebuy, setAllowRebuy] = useState(true);
 
   const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -366,6 +368,40 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                 </div>
               </div>
 
+              {/* Recargar fichas */}
+              <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-gold-300" />
+                  Recargar fichas
+                </span>
+                <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setAllowRebuy(true);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    Permitida
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setAllowRebuy(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      !allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    No permitida
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={loading}
@@ -379,7 +415,8 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                     tier.bb,
                     timerEnabled ? clampedSeconds : null,
                     showWinProbability,
-                    clampedChips
+                    clampedChips,
+                    allowRebuy
                   );
                 }}
                 className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"
@@ -506,6 +543,11 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                             <span className="flex items-center gap-1 text-felt-300">
                               <TrendingUp className="w-3 h-3" />
                               Prob. %
+                            </span>
+                          )}
+                          {lobby.allowRebuy === false && (
+                            <span className="flex items-center gap-1 text-amber-300/90">
+                              Sin recargas
                             </span>
                           )}
                         </div>
