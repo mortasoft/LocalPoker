@@ -75,7 +75,7 @@ function listLobbies(req, res) {
     res.json(lobbies);
 }
 function createLobby(req, res) {
-    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, isPrivate } = req.body ?? {};
+    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, isPrivate } = req.body ?? {};
     const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
     const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
     let sb = 10;
@@ -139,6 +139,17 @@ function createLobby(req, res) {
         }
         parsedAllowRebuy = allowRebuy;
     }
+    let parsedMaxRebuys = null;
+    if (maxRebuys !== undefined && maxRebuys !== null && maxRebuys !== '') {
+        const parsed = parseStrictPositiveInt(maxRebuys, 100);
+        if (parsed === null) {
+            res.status(400).json({
+                error: 'maxRebuys debe ser un entero positivo entre 1 y 100, o null para ilimitadas.',
+            });
+            return;
+        }
+        parsedMaxRebuys = parsed;
+    }
     let parsedIsPrivate = false;
     if (isPrivate !== undefined) {
         if (typeof isPrivate !== 'boolean') {
@@ -170,7 +181,7 @@ function createLobby(req, res) {
     }
     const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
     try {
-        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy, parsedIsPrivate);
+        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy, parsedIsPrivate, parsedMaxRebuys);
         res.status(201).json({
             message: 'Sala creada con éxito.',
             lobby: {
@@ -181,6 +192,7 @@ function createLobby(req, res) {
                 turnTimerSeconds: parsedTimer.seconds,
                 showWinProbability: table.showWinProbability,
                 allowRebuy: table.allowRebuy,
+                maxRebuys: table.maxRebuys,
                 isPrivate: table.isPrivate,
                 playerCount: 0,
                 maxPlayers: 8,

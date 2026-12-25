@@ -79,7 +79,7 @@ export function listLobbies(req: AuthenticatedRequest, res: Response): void {
 }
 
 export function createLobby(req: AuthenticatedRequest, res: Response): void {
-  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, isPrivate } =
+  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, isPrivate } =
     req.body ?? {};
 
   const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
@@ -153,6 +153,18 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
     parsedAllowRebuy = allowRebuy;
   }
 
+  let parsedMaxRebuys: number | null = null;
+  if (maxRebuys !== undefined && maxRebuys !== null && maxRebuys !== '') {
+    const parsed = parseStrictPositiveInt(maxRebuys, 100);
+    if (parsed === null) {
+      res.status(400).json({
+        error: 'maxRebuys debe ser un entero positivo entre 1 y 100, o null para ilimitadas.',
+      });
+      return;
+    }
+    parsedMaxRebuys = parsed;
+  }
+
   let parsedIsPrivate = false;
   if (isPrivate !== undefined) {
     if (typeof isPrivate !== 'boolean') {
@@ -196,7 +208,8 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
       parsedShowWinProb,
       parsedStartingChips,
       parsedAllowRebuy,
-      parsedIsPrivate
+      parsedIsPrivate,
+      parsedMaxRebuys
     );
     res.status(201).json({
       message: 'Sala creada con éxito.',
@@ -208,6 +221,7 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
         turnTimerSeconds: parsedTimer.seconds,
         showWinProbability: table.showWinProbability,
         allowRebuy: table.allowRebuy,
+        maxRebuys: table.maxRebuys,
         isPrivate: table.isPrivate,
         playerCount: 0,
         maxPlayers: 8,

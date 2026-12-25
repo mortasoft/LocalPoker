@@ -409,8 +409,15 @@ export function setupSocketIO(io: Server, options: SetupSocketOptions = {}): voi
         return;
       }
 
+      const usedRebuys = table.rebuysUsed.get(metadata.userId) ?? 0;
+      if (table.maxRebuys !== null && usedRebuys >= table.maxRebuys) {
+        socket.emit('error_message', 'Has alcanzado el límite de recargas en esta mesa.');
+        return;
+      }
+
       const rebuyAmount = table.startingChips;
       player.chips = rebuyAmount;
+      table.rebuysUsed.set(metadata.userId, usedRebuys + 1);
       if (!user.isGuest && !user.id.startsWith('guest_')) {
         try {
           await prisma.user.updateMany({
@@ -684,6 +691,7 @@ function getMaskedTableState(table: Table, recipientUserId: string) {
     startingChips: table.startingChips,
     showWinProbability: table.showWinProbability,
     allowRebuy: table.allowRebuy,
+    maxRebuys: table.maxRebuys,
     isPrivate: table.isPrivate,
     stage: table.stage,
     communityCards: table.communityCards.map((c) => c.toShortString()),
@@ -715,6 +723,10 @@ function getMaskedTableState(table: Table, recipientUserId: string) {
         isFolded: p.isFolded,
         isAllIn: p.isAllIn,
         isReady: p.isReady,
+        rebuysRemaining:
+          table.maxRebuys !== null
+            ? Math.max(0, table.maxRebuys - (table.rebuysUsed.get(p.id) ?? 0))
+            : null,
         isActive: p.isActive,
         lastAction: p.lastAction,
         cards: showCards

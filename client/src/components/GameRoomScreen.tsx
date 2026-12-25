@@ -259,10 +259,14 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const readyCount = tableState?.players.filter((p) => p.isReady && p.isActive).length ?? 0;
   const activeCount = tableState?.players.filter((p) => p.isActive).length ?? 0;
   const champion = useMemo(() => {
-    if (!tableState || tableState.stage !== 'WAITING' || tableState.allowRebuy !== false) return null;
+    if (!tableState || tableState.stage !== 'WAITING') return null;
     if (tableState.players.length < 2) return null;
     const withChips = tableState.players.filter((p) => p.chips > 0);
-    return withChips.length === 1 ? withChips[0] : null;
+    if (withChips.length !== 1) return null;
+    const othersCannotRebuy = tableState.players
+      .filter((p) => p.chips <= 0)
+      .every((p) => tableState.allowRebuy === false || p.rebuysRemaining === 0);
+    return othersCannotRebuy ? withChips[0] : null;
   }, [tableState]);
 
   const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(lobbyId)}`;
@@ -621,7 +625,7 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                         </button>
                       )}
                       {me && me.chips <= 0 && (
-                        tableState?.allowRebuy !== false ? (
+                        tableState?.allowRebuy !== false && me.rebuysRemaining !== 0 ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -632,10 +636,13 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                           >
                             <Coins className="w-4 h-4 text-gold-300" />
                             Recargar {formatChips(tableState?.startingChips ?? 10000)}
+                            {me.rebuysRemaining !== null && me.rebuysRemaining !== undefined && (
+                              <span className="text-[11px] text-gold-300/80 ml-1">({me.rebuysRemaining})</span>
+                            )}
                           </button>
                         ) : (
                           <span className="text-xs font-semibold text-amber-300/90 px-3 py-2 rounded-xl vip-inset text-center">
-                            Sin recargas en esta mesa
+                            {tableState?.allowRebuy === false ? 'Sin recargas en esta mesa' : 'Sin recargas disponibles'}
                           </span>
                         )
                       )}

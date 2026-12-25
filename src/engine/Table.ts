@@ -37,8 +37,10 @@ export class Table {
   public showWinProbability: boolean;
   public startingChips: number;
   public allowRebuy: boolean;
+  public maxRebuys: number | null;
   public isPrivate: boolean;
   public departedChips: Map<string, number> = new Map();
+  public rebuysUsed: Map<string, number> = new Map();
   public hasActedMap: Map<string, boolean> = new Map();
   public wasWonByFold: boolean = false;
   public turnDeadline: number | null = null;
@@ -80,7 +82,8 @@ export class Table {
     showWinProbability = true,
     startingChips = 10_000,
     allowRebuy = true,
-    isPrivate = false
+    isPrivate = false,
+    maxRebuys: number | null = null
   ) {
     this.deck = new Deck();
     this.smallBlindAmount = smallBlind;
@@ -89,6 +92,7 @@ export class Table {
     this.showWinProbability = showWinProbability;
     this.startingChips = startingChips > 0 ? Math.floor(startingChips) : 10_000;
     this.allowRebuy = allowRebuy;
+    this.maxRebuys = maxRebuys !== null && maxRebuys > 0 ? Math.floor(maxRebuys) : null;
     this.isPrivate = isPrivate;
   }
 

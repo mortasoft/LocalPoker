@@ -4,11 +4,11 @@ exports.lobbyManager = void 0;
 const Table_1 = require("./Table");
 class LobbyManager {
     lobbies = new Map();
-    createLobby(id, smallBlind = 10, bigBlind = 20, turnDurationMs = null, showWinProbability = true, startingChips = 10_000, allowRebuy = true, isPrivate = false) {
+    createLobby(id, smallBlind = 10, bigBlind = 20, turnDurationMs = null, showWinProbability = true, startingChips = 10_000, allowRebuy = true, isPrivate = false, maxRebuys = null) {
         if (this.lobbies.has(id)) {
             throw new Error(`El lobby con ID ${id} ya existe.`);
         }
-        const table = new Table_1.Table(id, smallBlind, bigBlind, turnDurationMs, showWinProbability, startingChips, allowRebuy, isPrivate);
+        const table = new Table_1.Table(id, smallBlind, bigBlind, turnDurationMs, showWinProbability, startingChips, allowRebuy, isPrivate, maxRebuys);
         this.lobbies.set(id, table);
         return table;
     }
@@ -28,6 +28,7 @@ class LobbyManager {
             turnTimerSeconds: table.turnDurationMs > 0 ? Math.round(table.turnDurationMs / 1000) : null,
             showWinProbability: table.showWinProbability,
             allowRebuy: table.allowRebuy,
+            maxRebuys: table.maxRebuys,
             stage: table.stage,
         }));
     }

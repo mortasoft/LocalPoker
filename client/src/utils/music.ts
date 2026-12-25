@@ -15,7 +15,7 @@ type Stem = 'keys' | 'bass' | 'drums' | 'melody' | 'pad' | 'pulse';
 
 const MUSIC_ENABLED_KEY = 'mortapoker_music_enabled';
 const MUSIC_VOLUME_KEY = 'mortapoker_music_volume';
-const DEFAULT_VOLUME = 0.45;
+const DEFAULT_VOLUME = 1;
 
 const BPM = 78;
 const SWING = 0.62;

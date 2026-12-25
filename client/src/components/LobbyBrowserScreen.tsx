@@ -23,7 +23,8 @@ interface LobbyBrowserScreenProps {
     showWinProbability: boolean,
     startingChips: number,
     allowRebuy: boolean,
-    isPrivate: boolean
+    isPrivate: boolean,
+    maxRebuys: number | null
   ) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
@@ -83,6 +84,7 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   const [turnSeconds, setTurnSeconds] = useState(30);
   const [showWinProbability, setShowWinProbability] = useState(true);
   const [allowRebuy, setAllowRebuy] = useState(false);
+  const [maxRebuys, setMaxRebuys] = useState<number | null>(1);
   const [isPrivate, setIsPrivate] = useState(false);
 
   const handleJoinCode = (e: React.FormEvent) => {
@@ -377,37 +379,65 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
               </div>
 
               {/* Recargar fichas */}
-              <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
-                  <RefreshCw className="w-3.5 h-3.5 text-gold-300" />
-                  Recargar fichas
-                </span>
-                <div className="inline-flex p-0.5 rounded-xl vip-inset">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playClick();
-                      setAllowRebuy(true);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    Permitida
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playClick();
-                      setAllowRebuy(false);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      !allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
-                    }`}
-                  >
-                    No permitida
-                  </button>
+              <div className="mt-3 pt-3 border-t border-white/8 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                    <RefreshCw className="w-3.5 h-3.5 text-gold-300" />
+                    Recargar fichas
+                  </span>
+                  <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFX.playClick();
+                        setAllowRebuy(true);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      Permitida
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFX.playClick();
+                        setAllowRebuy(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        !allowRebuy ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      No permitida
+                    </button>
+                  </div>
                 </div>
+
+                {allowRebuy && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-stone-400">Límite por jugador</span>
+                    <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                      {[1, 2, 3, 5, null].map((limit) => {
+                        const active = maxRebuys === limit;
+                        return (
+                          <button
+                            key={String(limit)}
+                            type="button"
+                            onClick={() => {
+                              soundFX.playClick();
+                              setMaxRebuys(limit);
+                            }}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                              active ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                            }`}
+                          >
+                            {limit === null ? '∞' : limit}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Visibilidad de la mesa */}
@@ -459,7 +489,8 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                     showWinProbability,
                     clampedChips,
                     allowRebuy,
-                    isPrivate
+                    isPrivate,
+                    allowRebuy ? maxRebuys : null
                   );
                 }}
                 className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"

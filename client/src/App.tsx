@@ -254,7 +254,8 @@ export const App: React.FC = () => {
     showWinProbability: boolean,
     startingChips: number,
     allowRebuy: boolean,
-    isPrivate: boolean
+    isPrivate: boolean,
+    maxRebuys: number | null
   ) => {
     if (!token) return;
     setLoading(true);
@@ -268,7 +269,8 @@ export const App: React.FC = () => {
         showWinProbability,
         startingChips,
         allowRebuy,
-        isPrivate
+        isPrivate,
+        maxRebuys
       );
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {
