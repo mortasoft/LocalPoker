@@ -246,7 +246,11 @@ function setupSocketIO(io, options = {}) {
                             return;
                         }
                     }
-                    const startingChips = table.startingChips;
+                    const savedChips = table.departedChips.get(user.id);
+                    const startingChips = savedChips !== undefined ? savedChips : table.startingChips;
+                    if (savedChips !== undefined) {
+                        table.departedChips.delete(user.id);
+                    }
                     player = new Player_1.Player(user.id, user.username, startingChips, requestedColor, requestedIcon);
                     // If joining mid-hand, sit out until next round
                     if (table.stage !== 'WAITING') {

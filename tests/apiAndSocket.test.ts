@@ -949,4 +949,47 @@ describe('REST API & Socket.io Integration', () => {
 
     lobbyManager.deleteLobby(privData.lobby.id);
   });
+
+  it('restaura las fichas anteriores cuando un jugador sale y vuelve a entrar a la misma sala', async () => {
+    const g1 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'RejoinHost' }),
+      })
+    ).json()) as any;
+    const g2 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'RejoinGuest' }),
+      })
+    ).json()) as any;
+
+    const rejoinIo = new MockServer();
+    setupSocketIO(rejoinIo as any, { showdownResetMs: 50, disconnectGraceMs: 0 });
+    const lobby = lobbyManager.createLobby('REJOIN1', 10, 20, 0, true, 10000);
+
+    const s1 = await rejoinIo.connectClient('rj-1', g1.token);
+    const s2 = await rejoinIo.connectClient('rj-2', g2.token);
+
+    await s1.trigger('join_lobby', 'REJOIN1');
+    await s2.trigger('join_lobby', 'REJOIN1');
+
+    const p2 = lobby.getPlayer(g2.user.id)!;
+    p2.chips = 3500;
+
+    await s2.trigger('leave_lobby');
+    assert.equal(lobby.getPlayer(g2.user.id), undefined);
+
+    await s2.trigger('join_lobby', 'REJOIN1');
+    const p2Rejoined = lobby.getPlayer(g2.user.id)!;
+    assert.equal(p2Rejoined.chips, 3500);
+
+    await s1.trigger('leave_lobby');
+    await s2.trigger('leave_lobby');
+    s1.disconnect();
+    s2.disconnect();
+    assert.equal(lobbyManager.getLobby('REJOIN1'), undefined);
+  });
 });

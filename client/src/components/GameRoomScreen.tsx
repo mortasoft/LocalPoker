@@ -18,6 +18,7 @@ import {
 import { ChatMessage, TABLE_REACTIONS, TableState } from '../types';
 import { PhaserTableCanvas } from '../game/PhaserTableCanvas';
 import { AudioSettingsPanel } from './AudioControls';
+import { PlayerAvatarBadge } from './PlayerAvatarBadge';
 import { FloatingReactions } from './FloatingReactions';
 import { RoomChat } from './RoomChat';
 import { ShowdownOverlay } from './ShowdownOverlay';
@@ -257,6 +258,12 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
 
   const readyCount = tableState?.players.filter((p) => p.isReady && p.isActive).length ?? 0;
   const activeCount = tableState?.players.filter((p) => p.isActive).length ?? 0;
+  const champion = useMemo(() => {
+    if (!tableState || tableState.stage !== 'WAITING' || tableState.allowRebuy !== false) return null;
+    if (tableState.players.length < 2) return null;
+    const withChips = tableState.players.filter((p) => p.chips > 0);
+    return withChips.length === 1 ? withChips[0] : null;
+  }, [tableState]);
 
   const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(lobbyId)}`;
 
@@ -983,6 +990,45 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
           myUserId={myUserId}
           onClose={() => setDismissedShowdownSeq(showdownSeq)}
         />
+      )}
+
+      {/* Victory screen when only 1 player has chips in a no-rebuy table */}
+      {champion && !showdownOpen && (
+        <Sheet open={true} title="¡Tenemos campeón!" onClose={onLeave} maxWidth="sm:max-w-sm">
+          <div className="flex flex-col items-center text-center space-y-4 py-2">
+            <div className="w-14 h-14 rounded-2xl bg-gold-400/15 border border-gold-400/35 flex items-center justify-center">
+              <Trophy className="w-7 h-7 text-gold-300" />
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <PlayerAvatarBadge
+                username={champion.username}
+                avatarColor={champion.avatarColor}
+                avatarIcon={champion.avatarIcon}
+                size="lg"
+              />
+              <h3 className="font-display text-xl font-bold text-gold-100">{champion.username}</h3>
+              <p className="text-xs text-stone-400">
+                {champion.id === myUserId ? '¡Ganaste todas las fichas de la mesa!' : 'Ganó todas las fichas de la mesa'}
+              </p>
+            </div>
+            <div className="w-full rounded-2xl vip-inset px-4 py-3 flex items-center justify-center gap-2">
+              <ChipIcon size={18} />
+              <span className="font-display text-lg font-bold text-gold-200 tabular">
+                {formatChips(champion.chips)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playClick();
+                onLeave();
+              }}
+              className="btn btn-gold w-full min-h-[50px] text-sm"
+            >
+              Volver al lobby
+            </button>
+          </div>
+        </Sheet>
       )}
 
       {/* Leave confirmation */}

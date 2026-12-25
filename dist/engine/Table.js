@@ -22,6 +22,7 @@ class Table {
     startingChips;
     allowRebuy;
     isPrivate;
+    departedChips = new Map();
     hasActedMap = new Map();
     wasWonByFold = false;
     turnDeadline = null;
@@ -53,6 +54,7 @@ class Table {
         const idx = this.players.findIndex((p) => p.id === playerId);
         if (idx === -1)
             return;
+        this.departedChips.set(playerId, this.players[idx].chips);
         const wasTurn = this.currentTurn === idx;
         this.players.splice(idx, 1);
         if (this.players.length === 0) {
