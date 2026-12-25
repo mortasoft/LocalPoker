@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Socket } from 'socket.io-client';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   Check,
   ChevronLeft,
   Coins,
   Copy,
+  Link2,
   Menu,
   MessageCircle,
   Minus,
@@ -71,7 +73,9 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [raiseOpen, setRaiseOpen] = useState(false);
   const [raiseAmount, setRaiseAmount] = useState(40);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
@@ -250,20 +254,20 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
     }
   };
 
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'MortaPoker VIP',
-          text: `Te invito a mi mesa privada ${lobbyId}`,
-          url: inviteUrl,
-        });
-        return;
-      } catch {
-        /* cancelled */
-      }
+  const handleShare = () => {
+    soundFX.playClick();
+    setInviteOpen(true);
+  };
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(lobbyId);
+      soundFX.playClick();
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      /* ignore */
     }
-    void handleCopyInvite();
   };
 
   const requestLeave = () => {
@@ -967,6 +971,39 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
             className="btn btn-ruby min-h-[50px] text-sm"
           >
             Salir
+          </button>
+        </div>
+      </Sheet>
+
+      {/* Invite / QR code sheet */}
+      <Sheet open={inviteOpen} title={`Mesa ${lobbyId}`} onClose={() => setInviteOpen(false)} maxWidth="sm:max-w-sm">
+        <div className="flex flex-col items-center text-center space-y-4">
+          <div className="p-3.5 rounded-2xl bg-white shadow-lg">
+            <QRCodeSVG value={inviteUrl} size={180} level="M" />
+          </div>
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-stone-400">Código de sala</p>
+            <p className="font-mono text-2xl font-bold tracking-[0.2em] text-gold-200 mt-0.5">{lobbyId}</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 w-full">
+            <button type="button" onClick={handleCopyInvite} className="btn btn-onyx min-h-[46px] text-sm">
+              {copied ? <Check className="w-4 h-4 text-felt-300" /> : <Link2 className="w-4 h-4 text-gold-300" />}
+              {copied ? 'Enlace copiado' : 'Copiar enlace'}
+            </button>
+            <button type="button" onClick={handleCopyCode} className="btn btn-onyx min-h-[46px] text-sm">
+              {copiedCode ? <Check className="w-4 h-4 text-felt-300" /> : <Copy className="w-4 h-4 text-gold-300" />}
+              {copiedCode ? 'Código copiado' : 'Copiar código'}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playClick();
+              setInviteOpen(false);
+            }}
+            className="btn btn-gold w-full min-h-[48px] text-sm"
+          >
+            Ir a la mesa
           </button>
         </div>
       </Sheet>

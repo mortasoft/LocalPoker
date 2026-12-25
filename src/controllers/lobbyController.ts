@@ -79,7 +79,7 @@ export function listLobbies(req: AuthenticatedRequest, res: Response): void {
 }
 
 export function createLobby(req: AuthenticatedRequest, res: Response): void {
-  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy } =
+  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, isPrivate } =
     req.body ?? {};
 
   const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
@@ -153,6 +153,17 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
     parsedAllowRebuy = allowRebuy;
   }
 
+  let parsedIsPrivate = false;
+  if (isPrivate !== undefined) {
+    if (typeof isPrivate !== 'boolean') {
+      res.status(400).json({
+        error: 'isPrivate debe ser un valor booleano.',
+      });
+      return;
+    }
+    parsedIsPrivate = isPrivate;
+  }
+
   const minChips = Math.max(MIN_STARTING_CHIPS, bb);
   let parsedStartingChips = Math.max(DEFAULT_STARTING_CHIPS, bb);
   if (startingChips !== undefined && startingChips !== null && startingChips !== '') {
@@ -184,7 +195,8 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
       turnDurationMs,
       parsedShowWinProb,
       parsedStartingChips,
-      parsedAllowRebuy
+      parsedAllowRebuy,
+      parsedIsPrivate
     );
     res.status(201).json({
       message: 'Sala creada con éxito.',
@@ -196,6 +208,7 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
         turnTimerSeconds: parsedTimer.seconds,
         showWinProbability: table.showWinProbability,
         allowRebuy: table.allowRebuy,
+        isPrivate: table.isPrivate,
         playerCount: 0,
         maxPlayers: 8,
         stage: table.stage,

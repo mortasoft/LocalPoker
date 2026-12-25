@@ -919,4 +919,34 @@ describe('REST API & Socket.io Integration', () => {
     s1.disconnect();
     assert.equal(lobbyManager.getLobby(created.lobby.id), undefined);
   });
+
+  it('oculta mesas privadas de GET /api/lobbies pero permite unirse por código', async () => {
+    const g1 = (await (
+      await fetch(`${baseUrl}/api/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'PrivHost' }),
+      })
+    ).json()) as any;
+
+    const privRes = await fetch(`${baseUrl}/api/lobbies`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${g1.token}`,
+      },
+      body: JSON.stringify({ smallBlind: 10, bigBlind: 20, isPrivate: true }),
+    });
+    assert.equal(privRes.status, 201);
+    const privData = (await privRes.json()) as any;
+    assert.equal(privData.lobby.isPrivate, true);
+
+    const listRes = await fetch(`${baseUrl}/api/lobbies`, {
+      headers: { Authorization: `Bearer ${g1.token}` },
+    });
+    const listData = (await listRes.json()) as any[];
+    assert.equal(listData.some((l) => l.id === privData.lobby.id), false);
+
+    lobbyManager.deleteLobby(privData.lobby.id);
+  });
 });

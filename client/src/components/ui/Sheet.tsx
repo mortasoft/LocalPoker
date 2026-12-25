@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface SheetProps {
@@ -31,7 +32,7 @@ export const Sheet: React.FC<SheetProps> = ({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
       onPointerDown={(e) => {
@@ -56,6 +57,7 @@ export const Sheet: React.FC<SheetProps> = ({
         )}
         <div className="px-5 pb-5 overflow-y-auto vip-scroll">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

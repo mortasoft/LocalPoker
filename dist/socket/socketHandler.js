@@ -575,6 +575,7 @@ function getMaskedTableState(table, recipientUserId) {
         startingChips: table.startingChips,
         showWinProbability: table.showWinProbability,
         allowRebuy: table.allowRebuy,
+        isPrivate: table.isPrivate,
         stage: table.stage,
         communityCards: table.communityCards.map((c) => c.toShortString()),
         pot: table.getTotalPot(),

@@ -108,7 +108,8 @@ export async function createLobby(
   turnTimerSeconds: number | null = null,
   showWinProbability: boolean = true,
   startingChips: number = 10000,
-  allowRebuy: boolean = true
+  allowRebuy: boolean = true,
+  isPrivate: boolean = false
 ): Promise<{ lobby: LobbySummary }> {
   return requestJson<{ lobby: LobbySummary }>('/api/lobbies', {
     method: 'POST',
@@ -123,6 +124,7 @@ export async function createLobby(
       showWinProbability,
       startingChips,
       allowRebuy,
+      isPrivate,
     }),
   });
 }

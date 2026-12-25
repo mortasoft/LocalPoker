@@ -253,7 +253,8 @@ export const App: React.FC = () => {
     turnTimerSeconds: number | null,
     showWinProbability: boolean,
     startingChips: number,
-    allowRebuy: boolean
+    allowRebuy: boolean,
+    isPrivate: boolean
   ) => {
     if (!token) return;
     setLoading(true);
@@ -266,7 +267,8 @@ export const App: React.FC = () => {
         turnTimerSeconds,
         showWinProbability,
         startingChips,
-        allowRebuy
+        allowRebuy,
+        isPrivate
       );
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {

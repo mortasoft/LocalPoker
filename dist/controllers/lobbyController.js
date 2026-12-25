@@ -75,7 +75,7 @@ function listLobbies(req, res) {
     res.json(lobbies);
 }
 function createLobby(req, res) {
-    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy } = req.body ?? {};
+    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, isPrivate } = req.body ?? {};
     const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
     const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
     let sb = 10;
@@ -139,6 +139,16 @@ function createLobby(req, res) {
         }
         parsedAllowRebuy = allowRebuy;
     }
+    let parsedIsPrivate = false;
+    if (isPrivate !== undefined) {
+        if (typeof isPrivate !== 'boolean') {
+            res.status(400).json({
+                error: 'isPrivate debe ser un valor booleano.',
+            });
+            return;
+        }
+        parsedIsPrivate = isPrivate;
+    }
     const minChips = Math.max(MIN_STARTING_CHIPS, bb);
     let parsedStartingChips = Math.max(DEFAULT_STARTING_CHIPS, bb);
     if (startingChips !== undefined && startingChips !== null && startingChips !== '') {
@@ -160,7 +170,7 @@ function createLobby(req, res) {
     }
     const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
     try {
-        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy);
+        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy, parsedIsPrivate);
         res.status(201).json({
             message: 'Sala creada con éxito.',
             lobby: {
@@ -171,6 +181,7 @@ function createLobby(req, res) {
                 turnTimerSeconds: parsedTimer.seconds,
                 showWinProbability: table.showWinProbability,
                 allowRebuy: table.allowRebuy,
+                isPrivate: table.isPrivate,
                 playerCount: 0,
                 maxPlayers: 8,
                 stage: table.stage,

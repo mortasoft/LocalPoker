@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Clock, Hash, LogOut, Plus, RefreshCw, Spade, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, Clock, Hash, Lock, LogOut, Plus, RefreshCw, Spade, TrendingUp, Users } from 'lucide-react';
 import { AuthUser, LobbySummary } from '../types';
 import { PlayerAvatarBadge } from './PlayerAvatarBadge';
 import { AudioControls } from './AudioControls';
@@ -22,7 +22,8 @@ interface LobbyBrowserScreenProps {
     turnTimerSeconds: number | null,
     showWinProbability: boolean,
     startingChips: number,
-    allowRebuy: boolean
+    allowRebuy: boolean,
+    isPrivate: boolean
   ) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
@@ -81,7 +82,8 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [turnSeconds, setTurnSeconds] = useState(30);
   const [showWinProbability, setShowWinProbability] = useState(true);
-  const [allowRebuy, setAllowRebuy] = useState(true);
+  const [allowRebuy, setAllowRebuy] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
 
   const handleJoinCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,7 +178,13 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
           {/* Left column: create + join */}
           <div className="space-y-5 sm:space-y-6">
             <section className="vip-panel rounded-[28px] p-4 sm:p-6">
-              <SectionTitle>Abrir mesa privada</SectionTitle>
+              <div className="flex items-center justify-between gap-2">
+                <SectionTitle>Abrir mesa privada</SectionTitle>
+                <span className="text-[11px] font-semibold text-stone-400 flex items-center gap-1 mb-3">
+                  <Users className="w-3.5 h-3.5 text-gold-300" />
+                  Máx. 8 jugadores
+                </span>
+              </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 {STAKE_TIERS.map((t, idx) => {
@@ -402,6 +410,40 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                 </div>
               </div>
 
+              {/* Visibilidad de la mesa */}
+              <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-gold-300" />
+                  Visibilidad
+                </span>
+                <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setIsPrivate(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      !isPrivate ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    Pública
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playClick();
+                      setIsPrivate(true);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      isPrivate ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                    }`}
+                  >
+                    Privada
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={loading}
@@ -416,7 +458,8 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                     timerEnabled ? clampedSeconds : null,
                     showWinProbability,
                     clampedChips,
-                    allowRebuy
+                    allowRebuy,
+                    isPrivate
                   );
                 }}
                 className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"

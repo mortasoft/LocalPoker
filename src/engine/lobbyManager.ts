@@ -10,7 +10,8 @@ class LobbyManager {
     turnDurationMs: number | null = null,
     showWinProbability: boolean = true,
     startingChips: number = 10_000,
-    allowRebuy: boolean = true
+    allowRebuy: boolean = true,
+    isPrivate: boolean = false
   ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
@@ -22,7 +23,8 @@ class LobbyManager {
       turnDurationMs,
       showWinProbability,
       startingChips,
-      allowRebuy
+      allowRebuy,
+      isPrivate
     );
     this.lobbies.set(id, table);
     return table;
@@ -33,7 +35,9 @@ class LobbyManager {
   }
 
   getAllLobbies() {
-    return Array.from(this.lobbies.values()).map(table => ({
+    return Array.from(this.lobbies.values())
+      .filter(table => !table.isPrivate)
+      .map(table => ({
       id: table.id,
       playerCount: table.players.length,
       maxPlayers: 8, // Límite estándar por mesa
