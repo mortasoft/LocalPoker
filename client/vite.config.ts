@@ -9,6 +9,16 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            phaser: ['phaser'],
+            react: ['react', 'react-dom'],
+          },
+        },
+      },
+    },
     server: {
       host: true,
       port: 5173,

@@ -24,7 +24,8 @@ interface LobbyBrowserScreenProps {
     startingChips: number,
     allowRebuy: boolean,
     isPrivate: boolean,
-    maxRebuys: number | null
+    maxRebuys: number | null,
+    blindIncreaseMinutes: number | null
   ) => void;
   onJoinLobby: (lobbyId: string) => void;
   onLogout: () => void;
@@ -85,6 +86,7 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
   const [showWinProbability, setShowWinProbability] = useState(true);
   const [allowRebuy, setAllowRebuy] = useState(false);
   const [maxRebuys, setMaxRebuys] = useState<number | null>(1);
+  const [blindIncreaseMinutes, setBlindIncreaseMinutes] = useState<number | null>(null);
   const [isPrivate, setIsPrivate] = useState(false);
 
   const handleJoinCode = (e: React.FormEvent) => {
@@ -474,6 +476,34 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                 </div>
               </div>
 
+              {/* Modo Torneo (ciegas progresivas) */}
+              <div className="mt-3 pt-3 border-t border-white/8 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-stone-300 flex items-center gap-1.5">
+                  <TrendingUp className="w-3.5 h-3.5 text-gold-300" />
+                  Subir ciegas
+                </span>
+                <div className="inline-flex p-0.5 rounded-xl vip-inset">
+                  {[null, 5, 10, 15].map((mins) => {
+                    const active = blindIncreaseMinutes === mins;
+                    return (
+                      <button
+                        key={String(mins)}
+                        type="button"
+                        onClick={() => {
+                          soundFX.playClick();
+                          setBlindIncreaseMinutes(mins);
+                        }}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          active ? 'btn-gold text-ink-950' : 'text-stone-300 hover:text-white'
+                        }`}
+                      >
+                        {mins === null ? 'No' : `${mins}m`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
                 disabled={loading}
@@ -490,7 +520,8 @@ export const LobbyBrowserScreen: React.FC<LobbyBrowserScreenProps> = ({
                     clampedChips,
                     allowRebuy,
                     isPrivate,
-                    allowRebuy ? maxRebuys : null
+                    allowRebuy ? maxRebuys : null,
+                    blindIncreaseMinutes
                   );
                 }}
                 className="btn btn-gold w-full min-h-[54px] mt-4 text-[15px]"

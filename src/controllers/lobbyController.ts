@@ -79,7 +79,7 @@ export function listLobbies(req: AuthenticatedRequest, res: Response): void {
 }
 
 export function createLobby(req: AuthenticatedRequest, res: Response): void {
-  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, isPrivate } =
+  const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, blindIncreaseMinutes, isPrivate } =
     req.body ?? {};
 
   const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
@@ -165,6 +165,18 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
     parsedMaxRebuys = parsed;
   }
 
+  let parsedBlindIncreaseMinutes: number | null = null;
+  if (blindIncreaseMinutes !== undefined && blindIncreaseMinutes !== null && blindIncreaseMinutes !== '') {
+    const parsed = parseStrictPositiveInt(blindIncreaseMinutes, 120);
+    if (parsed === null) {
+      res.status(400).json({
+        error: 'blindIncreaseMinutes debe ser un entero positivo entre 1 y 120, o null.',
+      });
+      return;
+    }
+    parsedBlindIncreaseMinutes = parsed;
+  }
+
   let parsedIsPrivate = false;
   if (isPrivate !== undefined) {
     if (typeof isPrivate !== 'boolean') {
@@ -209,7 +221,8 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
       parsedStartingChips,
       parsedAllowRebuy,
       parsedIsPrivate,
-      parsedMaxRebuys
+      parsedMaxRebuys,
+      parsedBlindIncreaseMinutes
     );
     res.status(201).json({
       message: 'Sala creada con éxito.',
@@ -222,6 +235,7 @@ export function createLobby(req: AuthenticatedRequest, res: Response): void {
         showWinProbability: table.showWinProbability,
         allowRebuy: table.allowRebuy,
         maxRebuys: table.maxRebuys,
+        blindIncreaseMinutes: table.blindIncreaseMinutes,
         isPrivate: table.isPrivate,
         playerCount: 0,
         maxPlayers: 8,

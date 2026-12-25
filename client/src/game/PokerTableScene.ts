@@ -1287,6 +1287,8 @@ export class PokerTableScene extends Phaser.Scene {
       pill = !isHero && opts.handName ? { text: opts.handName, bg: 0x17151d, fg: '#d6d0c4' } : null;
     } else if (!player.isActive) {
       pill = { text: 'DESCONECTADO', bg: 0x4a1220, fg: '#ffb3c0' };
+    } else if (player.isSittingOut) {
+      pill = { text: 'DESCANSANDO', bg: 0x262626, fg: '#d6d3d1' };
     } else if (opts.isTurn) {
       pill = isHero
         ? { text: 'TU TURNO', bg: 0x065f46, fg: '#a7f3d0' }

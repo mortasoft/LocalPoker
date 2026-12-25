@@ -110,7 +110,8 @@ export async function createLobby(
   startingChips: number = 10000,
   allowRebuy: boolean = true,
   isPrivate: boolean = false,
-  maxRebuys: number | null = null
+  maxRebuys: number | null = null,
+  blindIncreaseMinutes: number | null = null
 ): Promise<{ lobby: LobbySummary }> {
   return requestJson<{ lobby: LobbySummary }>('/api/lobbies', {
     method: 'POST',
@@ -126,6 +127,7 @@ export async function createLobby(
       startingChips,
       allowRebuy,
       maxRebuys,
+      blindIncreaseMinutes,
       isPrivate,
     }),
   });

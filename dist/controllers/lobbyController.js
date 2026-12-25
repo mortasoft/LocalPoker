@@ -75,7 +75,7 @@ function listLobbies(req, res) {
     res.json(lobbies);
 }
 function createLobby(req, res) {
-    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, isPrivate } = req.body ?? {};
+    const { smallBlind, bigBlind, turnTimerSeconds, showWinProbability, startingChips, allowRebuy, maxRebuys, blindIncreaseMinutes, isPrivate } = req.body ?? {};
     const hasSB = smallBlind !== undefined && smallBlind !== null && smallBlind !== '';
     const hasBB = bigBlind !== undefined && bigBlind !== null && bigBlind !== '';
     let sb = 10;
@@ -150,6 +150,17 @@ function createLobby(req, res) {
         }
         parsedMaxRebuys = parsed;
     }
+    let parsedBlindIncreaseMinutes = null;
+    if (blindIncreaseMinutes !== undefined && blindIncreaseMinutes !== null && blindIncreaseMinutes !== '') {
+        const parsed = parseStrictPositiveInt(blindIncreaseMinutes, 120);
+        if (parsed === null) {
+            res.status(400).json({
+                error: 'blindIncreaseMinutes debe ser un entero positivo entre 1 y 120, o null.',
+            });
+            return;
+        }
+        parsedBlindIncreaseMinutes = parsed;
+    }
     let parsedIsPrivate = false;
     if (isPrivate !== undefined) {
         if (typeof isPrivate !== 'boolean') {
@@ -181,7 +192,7 @@ function createLobby(req, res) {
     }
     const turnDurationMs = parsedTimer.seconds ? parsedTimer.seconds * 1000 : 0;
     try {
-        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy, parsedIsPrivate, parsedMaxRebuys);
+        const table = lobbyManager_1.lobbyManager.createLobby(roomCode, sb, bb, turnDurationMs, parsedShowWinProb, parsedStartingChips, parsedAllowRebuy, parsedIsPrivate, parsedMaxRebuys, parsedBlindIncreaseMinutes);
         res.status(201).json({
             message: 'Sala creada con éxito.',
             lobby: {
@@ -193,6 +204,7 @@ function createLobby(req, res) {
                 showWinProbability: table.showWinProbability,
                 allowRebuy: table.allowRebuy,
                 maxRebuys: table.maxRebuys,
+                blindIncreaseMinutes: table.blindIncreaseMinutes,
                 isPrivate: table.isPrivate,
                 playerCount: 0,
                 maxPlayers: 8,

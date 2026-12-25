@@ -18,7 +18,9 @@ import { connectPokerSocket, disconnectPokerSocket } from './socket';
 import { AuthUser, ChatMessage, LobbySummary, TableState } from './types';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyBrowserScreen } from './components/LobbyBrowserScreen';
-import { GameRoomScreen } from './components/GameRoomScreen';
+const GameRoomScreen = React.lazy(() =>
+  import('./components/GameRoomScreen').then((m) => ({ default: m.GameRoomScreen }))
+);
 import { soundFX } from './utils/sound';
 import { loungeMusic } from './utils/music';
 import { buildDealerEntries } from './utils/tableNarrator';
@@ -255,7 +257,8 @@ export const App: React.FC = () => {
     startingChips: number,
     allowRebuy: boolean,
     isPrivate: boolean,
-    maxRebuys: number | null
+    maxRebuys: number | null,
+    blindIncreaseMinutes: number | null
   ) => {
     if (!token) return;
     setLoading(true);
@@ -270,7 +273,8 @@ export const App: React.FC = () => {
         startingChips,
         allowRebuy,
         isPrivate,
-        maxRebuys
+        maxRebuys,
+        blindIncreaseMinutes
       );
       joinRoomBySocket(token, res.lobby.id);
     } catch (err: any) {

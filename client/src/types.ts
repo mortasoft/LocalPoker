@@ -26,6 +26,7 @@ export interface LobbySummary {
   showWinProbability?: boolean;
   allowRebuy?: boolean;
   maxRebuys?: number | null;
+  blindIncreaseMinutes?: number | null;
   isPrivate?: boolean;
   stage: GameStage;
 }
@@ -42,8 +43,11 @@ export interface PlayerState {
   isAllIn: boolean;
   isReady: boolean;
   isActive: boolean;
+  isSittingOut?: boolean;
   lastAction: string | null;
   rebuysRemaining?: number | null;
+  handsWon?: number;
+  netChips?: number;
   cards: string[];
 }
 
@@ -90,6 +94,12 @@ export interface TableState {
   showWinProbability?: boolean;
   allowRebuy?: boolean;
   maxRebuys?: number | null;
+  blindIncreaseMinutes?: number | null;
+  nextBlindIncreaseAt?: number | null;
+  blindLevel?: number;
+  handsPlayed?: number;
+  biggestPot?: number;
+  spectatorCount?: number;
   isPrivate?: boolean;
   stage: GameStage;
   communityCards: string[];

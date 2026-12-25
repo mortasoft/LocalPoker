@@ -13,7 +13,8 @@ class Player {
     isFolded = false;
     isAllIn = false;
     isReady = false;
-    isActive = true; // Set to false if player disconnects or sits out
+    isActive = true; // Set to false if player disconnects
+    isSittingOut = false;
     lastAction = null;
     actionTime = null; // timestamp of last action
     constructor(id, // socket ID or user ID

@@ -7,7 +7,8 @@ export class Player {
   public isFolded: boolean = false;
   public isAllIn: boolean = false;
   public isReady: boolean = false;
-  public isActive: boolean = true; // Set to false if player disconnects or sits out
+  public isActive: boolean = true; // Set to false if player disconnects
+  public isSittingOut: boolean = false;
   public lastAction: string | null = null;
   public actionTime: number | null = null; // timestamp of last action
 

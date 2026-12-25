@@ -12,7 +12,8 @@ class LobbyManager {
     startingChips: number = 10_000,
     allowRebuy: boolean = true,
     isPrivate: boolean = false,
-    maxRebuys: number | null = null
+    maxRebuys: number | null = null,
+    blindIncreaseMinutes: number | null = null
   ): Table {
     if (this.lobbies.has(id)) {
       throw new Error(`El lobby con ID ${id} ya existe.`);
@@ -26,7 +27,8 @@ class LobbyManager {
       startingChips,
       allowRebuy,
       isPrivate,
-      maxRebuys
+      maxRebuys,
+      blindIncreaseMinutes
     );
     this.lobbies.set(id, table);
     return table;
@@ -50,6 +52,7 @@ class LobbyManager {
       showWinProbability: table.showWinProbability,
       allowRebuy: table.allowRebuy,
       maxRebuys: table.maxRebuys,
+      blindIncreaseMinutes: table.blindIncreaseMinutes,
       stage: table.stage,
     }));
   }

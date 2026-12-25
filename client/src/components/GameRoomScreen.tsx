@@ -465,6 +465,13 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
           {/* ═════ Table ═════ */}
           <main className="flex-1 relative min-h-0 min-w-0">
             <PhaserTableCanvas tableState={tableState} myUserId={myUserId} />
+            {/* Spectator banner */}
+            {tableState && !me && (
+              <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 rounded-full bg-ink-950/85 border border-gold-400/35 px-3.5 py-1 text-[11px] font-semibold text-gold-200 backdrop-blur">
+                Modo espectador · Observando mesa ({tableState.players.length}/8)
+              </div>
+            )}
+
             <FloatingReactions socket={socket} />
 
             {/* Mobile floating chat toasts */}
@@ -646,9 +653,30 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
                           </span>
                         )
                       )}
+                      {me && me.chips > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFX.playClick();
+                            socket?.emit('toggle_sit_out');
+                          }}
+                          className={`btn flex-1 sm:flex-none px-4 ${btnH} text-sm ${
+                            me.isSittingOut ? 'btn-gold' : 'btn-onyx'
+                          }`}
+                        >
+                          {me.isSittingOut ? 'Volver a jugar' : 'Descansar'}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        disabled={!me || me.chips <= 0}
+                        onClick={requestLeave}
+                        className={`btn btn-ruby flex-1 sm:flex-none px-4 ${btnH} text-sm`}
+                      >
+                        Salir
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!me || me.chips <= 0 || Boolean(me.isSittingOut)}
                         onClick={() => {
                           soundFX.playClick();
                           socket?.emit('player_ready');
@@ -955,6 +983,47 @@ export const GameRoomScreen: React.FC<GameRoomScreenProps> = ({
               </button>
             </div>
           </div>
+
+          {tableState && (
+            <div className="rounded-2xl vip-inset p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] uppercase tracking-[0.2em] text-stone-400 font-semibold">
+                  Estadísticas de la sesión
+                </p>
+                {tableState.blindIncreaseMinutes && (
+                  <span className="text-[11px] font-semibold text-gold-300">
+                    Nivel {tableState.blindLevel ?? 1} · c/{tableState.blindIncreaseMinutes}m
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl bg-black/25 px-3 py-2">
+                  <span className="text-stone-400 block text-[10px]">Manos jugadas</span>
+                  <span className="font-bold text-stone-100 tabular">{tableState.handsPlayed ?? 0}</span>
+                </div>
+                <div className="rounded-xl bg-black/25 px-3 py-2">
+                  <span className="text-stone-400 block text-[10px]">Mayor bote</span>
+                  <span className="font-bold text-gold-200 tabular">{formatChips(tableState.biggestPot ?? 0)}</span>
+                </div>
+              </div>
+              <div className="space-y-1 max-h-32 overflow-y-auto vip-scroll">
+                {tableState.players.map((p) => {
+                  const net = p.netChips ?? 0;
+                  return (
+                    <div key={p.id} className="flex items-center justify-between text-xs px-1 py-0.5">
+                      <span className="text-stone-200 truncate">{p.username}</span>
+                      <span className="flex items-center gap-2 tabular">
+                        <span className="text-stone-400">{p.handsWon ?? 0}G</span>
+                        <span className={net >= 0 ? 'text-felt-300 font-semibold' : 'text-ruby-400 font-semibold'}>
+                          {net >= 0 ? `+${formatChips(net)}` : formatChips(net)}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <AudioSettingsPanel
             musicEnabled={musicEnabled}

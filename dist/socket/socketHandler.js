@@ -236,7 +236,12 @@ function setupSocketIO(io, options = {}) {
                 }
                 else {
                     if (table.players.length >= 8) {
-                        socket.emit('error_message', 'La sala está llena.');
+                        // Join as spectator when table is full
+                        table.spectators.set(user.id, { id: user.id, username: user.username });
+                        socket.join(cleanLobbyId);
+                        socketData.set(socket.id, { userId: user.id, lobbyId: cleanLobbyId });
+                        console.log(`Espectador ${user.username} se unió a la sala ${cleanLobbyId}`);
+                        broadcastTableState(io, table, socketData);
                         return;
                     }
                     if (!user.isGuest && !user.id.startsWith('guest_')) {
@@ -292,7 +297,7 @@ function setupSocketIO(io, options = {}) {
             player.isReady = !player.isReady;
             console.log(`Jugador ${player.username} marcó listura como: ${player.isReady}`);
             const activePlayers = table.players.filter((p) => p.isActive);
-            const readyWithChips = activePlayers.filter((p) => p.isReady && p.chips > 0);
+            const readyWithChips = activePlayers.filter((p) => p.isReady && !p.isSittingOut && p.chips > 0);
             if (activePlayers.length >= 2 &&
                 readyWithChips.length === activePlayers.length &&
                 table.stage === 'WAITING') {
@@ -309,7 +314,24 @@ function setupSocketIO(io, options = {}) {
                 broadcastTableState(io, table, socketData);
             }
         });
-        // 2b. Free rebuy when chips === 0 in WAITING
+        // 2b. Toggle sit out (descansar entre manos)
+        socket.on('toggle_sit_out', () => {
+            const metadata = socketData.get(socket.id);
+            if (!metadata || !metadata.lobbyId)
+                return;
+            const table = lobbyManager_1.lobbyManager.getLobby(metadata.lobbyId);
+            if (!table)
+                return;
+            const player = table.getPlayer(metadata.userId);
+            if (!player)
+                return;
+            player.isSittingOut = !player.isSittingOut;
+            if (player.isSittingOut) {
+                player.isReady = false;
+            }
+            broadcastTableState(io, table, socketData);
+        });
+        // 2c. Free rebuy when chips === 0 in WAITING
         socket.on('player_rebuy', async () => {
             const metadata = socketData.get(socket.id);
             if (!metadata || !metadata.lobbyId) {
@@ -583,6 +605,12 @@ function getMaskedTableState(table, recipientUserId) {
         allowRebuy: table.allowRebuy,
         maxRebuys: table.maxRebuys,
         isPrivate: table.isPrivate,
+        blindIncreaseMinutes: table.blindIncreaseMinutes,
+        nextBlindIncreaseAt: table.nextBlindIncreaseAt,
+        blindLevel: table.blindLevel,
+        handsPlayed: table.handsPlayed,
+        biggestPot: table.biggestPot,
+        spectatorCount: table.spectators.size,
         stage: table.stage,
         communityCards: table.communityCards.map((c) => c.toShortString()),
         pot: table.getTotalPot(),
@@ -612,9 +640,14 @@ function getMaskedTableState(table, recipientUserId) {
                 isFolded: p.isFolded,
                 isAllIn: p.isAllIn,
                 isReady: p.isReady,
+                isSittingOut: p.isSittingOut,
                 rebuysRemaining: table.maxRebuys !== null
                     ? Math.max(0, table.maxRebuys - (table.rebuysUsed.get(p.id) ?? 0))
                     : null,
+                handsWon: table.handsWon.get(p.id) ?? 0,
+                netChips: p.chips -
+                    table.startingChips -
+                    (table.rebuysUsed.get(p.id) ?? 0) * table.startingChips,
                 isActive: p.isActive,
                 lastAction: p.lastAction,
                 cards: showCards

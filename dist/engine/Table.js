@@ -23,8 +23,15 @@ class Table {
     allowRebuy;
     maxRebuys;
     isPrivate;
+    blindIncreaseMinutes;
+    nextBlindIncreaseAt = null;
+    blindLevel = 1;
+    handsPlayed = 0;
+    biggestPot = 0;
     departedChips = new Map();
     rebuysUsed = new Map();
+    handsWon = new Map();
+    spectators = new Map();
     hasActedMap = new Map();
     wasWonByFold = false;
     turnDeadline = null;
@@ -35,7 +42,7 @@ class Table {
     cannotRaiseSet = new Set();
     // Showdown result details to send to client
     showdownResults = null;
-    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = null, showWinProbability = true, startingChips = 10_000, allowRebuy = true, isPrivate = false, maxRebuys = null) {
+    constructor(id, smallBlind = 10, bigBlind = 20, turnDurationMs = null, showWinProbability = true, startingChips = 10_000, allowRebuy = true, isPrivate = false, maxRebuys = null, blindIncreaseMinutes = null) {
         this.id = id;
         this.deck = new Deck_1.Deck();
         this.smallBlindAmount = smallBlind;
@@ -46,6 +53,10 @@ class Table {
         this.allowRebuy = allowRebuy;
         this.maxRebuys = maxRebuys !== null && maxRebuys > 0 ? Math.floor(maxRebuys) : null;
         this.isPrivate = isPrivate;
+        this.blindIncreaseMinutes =
+            blindIncreaseMinutes !== null && blindIncreaseMinutes > 0
+                ? Math.floor(blindIncreaseMinutes)
+                : null;
     }
     addPlayer(player) {
         if (this.players.find((p) => p.id === player.id)) {
@@ -108,9 +119,22 @@ class Table {
         return this.players.filter((p) => !p.isFolded).length;
     }
     startGame() {
-        const eligiblePlayers = this.players.filter((p) => p.isActive && p.chips > 0);
+        const eligiblePlayers = this.players.filter((p) => p.isActive && !p.isSittingOut && p.chips > 0);
         if (eligiblePlayers.length < 2) {
             throw new Error('Necesitas al menos 2 jugadores activos con fichas para iniciar.');
+        }
+        this.handsPlayed += 1;
+        if (this.blindIncreaseMinutes) {
+            const now = Date.now();
+            if (!this.nextBlindIncreaseAt) {
+                this.nextBlindIncreaseAt = now + this.blindIncreaseMinutes * 60_000;
+            }
+            else if (now >= this.nextBlindIncreaseAt) {
+                this.smallBlindAmount *= 2;
+                this.bigBlindAmount *= 2;
+                this.blindLevel += 1;
+                this.nextBlindIncreaseAt = now + this.blindIncreaseMinutes * 60_000;
+            }
         }
         this.stage = 'PRE_FLOP';
         this.communityCards = [];
@@ -121,7 +145,7 @@ class Table {
         // Reset players for new hand; inactive or zero-chip players sit out (folded)
         for (const p of this.players) {
             p.resetForNewRound();
-            if (!p.isActive || p.chips <= 0) {
+            if (!p.isActive || p.isSittingOut || p.chips <= 0) {
                 p.isFolded = true;
             }
         }
@@ -459,6 +483,8 @@ class Table {
     awardPotToSingleWinner(winner) {
         const totalPot = this.players.reduce((sum, p) => sum + p.totalRoundBet, 0);
         winner.chips += totalPot;
+        this.biggestPot = Math.max(this.biggestPot, totalPot);
+        this.handsWon.set(winner.id, (this.handsWon.get(winner.id) ?? 0) + 1);
         this.wasWonByFold = true;
         this.currentTurn = -1;
         this.showdownResults = {
@@ -539,6 +565,11 @@ class Table {
                     }
                 }
             }
+        }
+        const showdownPot = winnersList.reduce((acc, w) => acc + w.amountWon, 0);
+        this.biggestPot = Math.max(this.biggestPot, showdownPot);
+        for (const w of winnersList) {
+            this.handsWon.set(w.playerId, (this.handsWon.get(w.playerId) ?? 0) + 1);
         }
         this.wasWonByFold = false;
         this.currentTurn = -1;
